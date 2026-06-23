@@ -51,11 +51,14 @@ class Settings:
     @property
     def mongodb_uri(self) -> str:
         """Build MongoDB connection URI."""
-        return (
-            f"mongodb://{self.MONGODB_USER}:{self.MONGODB_PASSWORD}"
-            f"@{self.MONGODB_HOST}:{self.MONGODB_PORT}/{self.MONGODB_DATABASE}"
-            f"?authSource={self.MONGODB_AUTH_SOURCE}"
-        )
+        if self.MONGODB_USER and self.MONGODB_PASSWORD:
+            return (
+                f"mongodb://{self.MONGODB_USER}:{self.MONGODB_PASSWORD}"
+                f"@{self.MONGODB_HOST}:{self.MONGODB_PORT}/{self.MONGODB_DATABASE}"
+                f"?authSource={self.MONGODB_AUTH_SOURCE}"
+            )
+        # No-auth mode for local dev
+        return f"mongodb://{self.MONGODB_HOST}:{self.MONGODB_PORT}/{self.MONGODB_DATABASE}"
 
 # Global settings instance
 settings = Settings()

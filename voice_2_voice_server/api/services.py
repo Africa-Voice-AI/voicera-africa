@@ -25,8 +25,8 @@ from pipecat.processors.aggregators.llm_response import LLMUserAggregatorParams
 
 # Local services
 from services.kenpath_llm.llm import KenpathLLM
-from services.ai4bharat.tts import IndicParlerRESTTTSService
-from services.ai4bharat.stt import IndicConformerRESTSTTService
+from services.msingi.tts import IndicParlerRESTTTSService
+from services.msingi.stt import IndicConformerRESTSTTService
 from services.bhashini.stt import BhashiniSTTService
 from services.bhashini.tts import BhashiniTTSService
 from services.openai_kb_llm import OpenAIKnowledgeLLMService
@@ -157,6 +157,21 @@ def create_llm_service(
         service = GrokLLMService(api_key=api_key, model=resolved_model)
         service._user_aggregator_params = user_aggregator_params
         return service
+    elif provider_normalized in ("SoT", "sot"):
+        # SoT Swahili Gemma — local OpenAI-compatible endpoint
+        api_key = os.getenv("SOT_API_KEY", "dummy")
+        base_url = os.getenv("SOT_BASE_URL", "http://localhost:8080/v1")
+        resolved_model = get_llm_model("SoT", model)
+        user_aggregator_params = LLMUserAggregatorParams(
+            aggregation_timeout=args.get("aggregation_timeout", 0.05)
+        )
+        service = OpenAILLMService(
+            api_key=api_key,
+            model=resolved_model,
+            base_url=base_url,
+        )
+        service._user_aggregator_params = user_aggregator_params
+        return service
     else:
         raise ServiceCreationError(f"Unknown LLM provider: {provider}")
 
@@ -191,7 +206,7 @@ def create_stt_service(
         "google": "Google",
         "openai": "OpenAI",
         "sarvam": "Sarvam",
-        "ai4bharat": "AI4Bharat",
+        "msingi": "Msingi",
         "bhashini": "Bhashini",
         "elevenlabs": "ElevenLabs",
     }
@@ -286,7 +301,7 @@ def create_stt_service(
             language=STT_LANGUAGE_MAP[provider][language]
         )
     
-    elif provider == "AI4Bharat":
+    elif provider == "Msingi":
         model = args.get("model") or stt_config.get("model")
         if model == "indic-conformer-stt":
             return IndicConformerRESTSTTService(
@@ -296,7 +311,7 @@ def create_stt_service(
                 vad_analyzer=vad_analyzer
             )
         else:
-            raise ServiceCreationError(f"Unknown ai4bharat STT model: {model}. Expected 'indic-conformer-stt'")
+            raise ServiceCreationError(f"Unknown Msingi STT model: {model}. Expected 'indic-conformer-stt'")
     
     elif provider == "Bhashini":
         if org_id:
@@ -365,7 +380,7 @@ def create_tts_service(
         "google": "Google",
         "openai": "OpenAI",
         "sarvam": "Sarvam",
-        "ai4bharat": "AI4Bharat",
+        "msingi": "Msingi",
         "bhashini": "Bhashini",
         "elevenlabs": "ElevenLabs",
     }
@@ -463,7 +478,7 @@ def create_tts_service(
             voice=voice
         )
     
-    elif provider == "AI4Bharat":
+    elif provider == "Msingi":
         model = args.get("model") or tts_config.get("model")
         if model == "indic-parler-tts":
             speaker = tts_config.get("speaker") or args.get("speaker")
@@ -474,7 +489,7 @@ def create_tts_service(
                 sample_rate=sample_rate
             )
         else:
-            raise ServiceCreationError(f"Unknown ai4bharat TTS model: {model}. Expected 'indic-parler-tts'")
+            raise ServiceCreationError(f"Unknown Msingi TTS model: {model}. Expected 'indic-parler-tts'")
     
     elif provider == "Bhashini":
         speaker = tts_config.get("speaker") or args.get("speaker")

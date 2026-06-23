@@ -35,7 +35,7 @@ google-cloud-speech==2.35.0
 cartesia==2.0.17
 sarvamai==0.1.21
 
-# WebSocket for AI4Bharat custom services
+# WebSocket for Msingi custom services
 websockets==15.0.1
 
 # Socket.IO for Bhashini

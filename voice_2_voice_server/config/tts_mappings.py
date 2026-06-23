@@ -73,7 +73,7 @@ TTS_LANGUAGE_MAP = {
         "Punjabi": "pa-IN",
         "Odia": "od-IN",
     },
-    "AI4Bharat": {
+    "Msingi": {
         "Hindi": "hi",
         "Bengali": "bn",
         "Tamil": "ta",
@@ -85,6 +85,7 @@ TTS_LANGUAGE_MAP = {
         "Punjabi": "pa",
         "Assamese": "as",
         "Odia": "or",
+        "Swahili": "sw",
     }
 }
 

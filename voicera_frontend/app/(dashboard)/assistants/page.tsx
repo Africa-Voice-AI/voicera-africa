@@ -69,7 +69,7 @@ const getProviderOfficialName = (providerId: string): string => {
     pixa: "Pixa",
     sarvam: "Sarvam",
     smallest: "Smallest",
-    ai4bharat: "AI4Bharat",
+    msingi: "Msingi",
     bhashini: "Bhashini",
     cartesia: "Cartesia",
     openai: "OpenAI",
@@ -208,10 +208,10 @@ const defaultConfig: AgentConfig = {
   temperature: 0.2,
   maxTokens: 450,
   language: "Hindi",
-  sttProvider: "ai4bharat",
+  sttProvider: "msingi",
   sttModel: "indic-conformer-stt",
   keywords: "",
-  ttsProvider: "ai4bharat",
+  ttsProvider: "msingi",
   ttsModel: "indic-parler-tts",
   ttsVoice: "Rohit",
   ttsDescription: "Speaks at a fast pace with a slightly low-pitched voice, captured clearly in a close-sounding environment with excellent recording quality.",
@@ -623,24 +623,24 @@ export default function AssistantsPage() {
         updated.ttsModel = ""
         updated.ttsVoice = ""
         
-        // Auto-select ai4bharat for languages other than English (United States) and English (India)
+        // Auto-select msingi for languages other than English (United States) and English (India)
         if (newLanguage && newLanguage !== "English (United States)" && newLanguage !== "English (India)") {
-          // Check if ai4bharat is available for STT
+          // Check if msingi is available for STT
           const sttLangData = sttData.stt.languages[newLanguage as keyof typeof sttData.stt.languages]
-          if (sttLangData?.models?.ai4bharat && Array.isArray(sttLangData.models.ai4bharat) && sttLangData.models.ai4bharat.length > 0) {
-            updated.sttProvider = "ai4bharat"
-            updated.sttModel = sttLangData.models.ai4bharat[0] // Use first available model
+          if (sttLangData?.models?.msingi && Array.isArray(sttLangData.models.msingi) && sttLangData.models.msingi.length > 0) {
+            updated.sttProvider = "msingi"
+            updated.sttModel = sttLangData.models.msingi[0] // Use first available model
           }
           
-          // Check if ai4bharat is available for TTS
+          // Check if msingi is available for TTS
           const ttsLangData = ttsData.tts.languages[newLanguage as keyof typeof ttsData.tts.languages]
-          const ttsAi4bharatData = ttsLangData?.models?.ai4bharat as { available?: boolean; model?: string; voices?: string[] } | undefined
-          if (ttsAi4bharatData?.available && ttsAi4bharatData.model) {
-            updated.ttsProvider = "ai4bharat"
-            updated.ttsModel = ttsAi4bharatData.model
+          const ttsMsingiData = ttsLangData?.models?.msingi as { available?: boolean; model?: string; voices?: string[] } | undefined
+          if (ttsMsingiData?.available && ttsMsingiData.model) {
+            updated.ttsProvider = "msingi"
+            updated.ttsModel = ttsMsingiData.model
             // Set first voice if available
-            if (ttsAi4bharatData.voices && Array.isArray(ttsAi4bharatData.voices) && ttsAi4bharatData.voices.length > 0) {
-              updated.ttsVoice = ttsAi4bharatData.voices[0]
+            if (ttsMsingiData.voices && Array.isArray(ttsMsingiData.voices) && ttsMsingiData.voices.length > 0) {
+              updated.ttsVoice = ttsMsingiData.voices[0]
             }
           }
         }
@@ -727,7 +727,7 @@ export default function AssistantsPage() {
         ...(config.ttsProvider !== "cartesia" && config.ttsProvider !== "gcp" && config.ttsModel && { model: config.ttsModel }),
         speaker: (config.ttsProvider === "cartesia" || config.ttsProvider === "gcp") ? "" : (config.ttsVoice || ""),
       }
-      if ((config.ttsProvider === "ai4bharat" || config.ttsProvider === "bhashini") && config.ttsDescription) {
+      if ((config.ttsProvider === "msingi" || config.ttsProvider === "bhashini") && config.ttsDescription) {
         ttsModel.description = config.ttsDescription
       }
       if (config.ttsProvider === "gcp" || config.ttsProvider === "cartesia" || config.ttsProvider === "sarvam") {
@@ -1373,8 +1373,8 @@ export default function AssistantsPage() {
                                 })
                                 .map((provider) => {
                                   const isSupported = supportedSTTProviders.has(provider.id)
-                                  // AI4Bharat is on-prem, always available (no API key needed)
-                                  const isOnPrem = provider.id === "ai4bharat"
+                                  // Msingi is on-prem, always available (no API key needed)
+                                  const isOnPrem = provider.id === "msingi"
                                   // Check if provider has integration (API key configured)
                                   const isIntegrated = isOnPrem || integratedProviders.has(provider.id) || integratedProviders.has(provider.name.toLowerCase())
                                   // Determine availability status
@@ -1455,8 +1455,8 @@ export default function AssistantsPage() {
                                 })
                                 .map((provider) => {
                                   const isSupported = supportedTTSProviders.has(provider.id)
-                                  // AI4Bharat is on-prem, always available (no API key needed)
-                                  const isOnPrem = provider.id === "ai4bharat"
+                                  // Msingi is on-prem, always available (no API key needed)
+                                  const isOnPrem = provider.id === "msingi"
                                   // Check if provider has integration (API key configured)
                                   const isIntegrated = isOnPrem || integratedProviders.has(provider.id) || integratedProviders.has(provider.name.toLowerCase())
                                   // Determine availability status
@@ -1536,8 +1536,8 @@ export default function AssistantsPage() {
                         </div>
                       </div>
 
-                      {/* TTS Description for AI4Bharat and Bhashini */}
-                      {(config.ttsProvider === "ai4bharat" || config.ttsProvider === "bhashini") && (
+                      {/* TTS Description for Msingi and Bhashini */}
+                      {(config.ttsProvider === "msingi" || config.ttsProvider === "bhashini") && (
                         <div className="space-y-2 pt-3">
                           <label className="text-sm font-semibold text-slate-700">Voice Description</label>
                           <Select value={config.ttsDescription} onValueChange={(v) => updateConfig("ttsDescription", v)}>
@@ -1649,10 +1649,10 @@ export default function AssistantsPage() {
                         </div>
                       )}
 
-                      {(config.ttsProvider === "ai4bharat" || config.ttsProvider === "bhashini") && (
+                      {(config.ttsProvider === "msingi" || config.ttsProvider === "bhashini") && (
                         <div className="bg-slate-50 rounded-lg p-4 border border-slate-100">
                           <p className="text-sm text-slate-600">
-                            <span className="font-medium">{config.ttsProvider === "ai4bharat" ? "AI4Bharat" : "Bhashini"}</span> uses description-based voice control. Select a voice description above to customize pitch, pace, and expression characteristics.
+                            <span className="font-medium">{config.ttsProvider === "msingi" ? "Msingi" : "Bhashini"}</span> uses description-based voice control. Select a voice description above to customize pitch, pace, and expression characteristics.
                           </p>
                         </div>
                       )}

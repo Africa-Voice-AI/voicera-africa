@@ -1,4 +1,4 @@
-"""AI4Bharat services for STT and TTS."""
+"""Msingi AI services for STT and TTS."""
 
 from .stt import IndicConformerRESTSTTService
 from .tts import IndicParlerRESTTTSService

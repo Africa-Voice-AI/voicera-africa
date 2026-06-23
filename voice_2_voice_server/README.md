@@ -19,7 +19,7 @@ voice_2_voice_server/
 │   ├── config.yaml            # Server config (gitignored)
 │   └── config.example.yaml    # Example configuration
 ├── services/                  # Custom service implementations
-│   ├── ai4bharat/             # AI4Bharat Indic STT/TTS
+│   ├── msingi/               # Msingi AI Indic STT/TTS
 │   │   ├── stt.py             # IndicConformer WebSocket STT
 │   │   └── tts.py             # IndicParler WebSocket TTS
 │   └── kenpath_llm/           # Kenpath LLM service
@@ -159,7 +159,7 @@ Agent configs are JSON files in `agent_configs/`. Example:
 | Deepgram | `deepgram` | nova-3, nova-2, flux-general-en |
 | Google | `google` | chirp_3, chirp_2, telephony |
 | OpenAI | `openai` | whisper-1 |
-| AI4Bharat | `indic-conformer-stt` | Indic languages |
+| Msingi | `indic-conformer-stt` | Indic languages |
 
 ### TTS (Text-to-Speech)
 | Provider | Name | Models |
@@ -168,7 +168,7 @@ Agent configs are JSON files in `agent_configs/`. Example:
 | Cartesia | `cartesia` | sonic-3, sonic-2, sonic-multilingual |
 | Google | `google` | Various voices |
 | OpenAI | `openai` | alloy, echo, fable, onyx, nova, shimmer |
-| AI4Bharat | `indic-parler-tts` | Indic languages |
+| Msingi | `indic-parler-tts` | Indic languages |
 
 ## Architecture
 
@@ -216,8 +216,8 @@ Agent configs are JSON files in `agent_configs/`. Example:
 | `CARTESIA_API_KEY` | * | - | Cartesia API key |
 | `GOOGLE_STT_CREDENTIALS_PATH` | * | credentials/google_stt.json | Google STT credentials |
 | `GOOGLE_TTS_CREDENTIALS_PATH` | * | credentials/google_tts.json | Google TTS credentials |
-| `INDIC_STT_SERVER_URL` | * | - | AI4Bharat STT server WebSocket URL |
-| `INDIC_TTS_SERVER_URL` | * | - | AI4Bharat TTS server URL |
+| `INDIC_STT_SERVER_URL` | * | - | Msingi STT server WebSocket URL |
+| `INDIC_TTS_SERVER_URL` | * | - | Msingi TTS server URL |
 
 \* Required based on configured providers
 

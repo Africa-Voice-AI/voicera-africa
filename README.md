@@ -22,7 +22,7 @@ A complete voice AI building block with telephony integration, featuring real-ti
 │                      └──────────────┘    └──────────────┘       │
 │                                                                  │
 │  ┌──────────────────────────────────────────────────────┐       │
-│  │            Optional: Local AI4Bharat Servers          │       │
+│  │            Optional: Local Msingi Servers             │       │
 │  │  ┌──────────────┐              ┌──────────────┐      │       │
 │  │  │  STT Server  │              │  TTS Server  │      │       │
 │  │  │   :8001      │              │   :8002      │      │       │
@@ -41,8 +41,8 @@ A complete voice AI building block with telephony integration, featuring real-ti
 | `voice_server` | 7860 | Real-time voice processing with Pipecat |
 | `mongodb` | 27017 | Primary database |
 | `minio` | 9000/9001 | Object storage for recordings & transcripts |
-| `ai4bharat_stt_server` | 8001 | Local Indic STT (optional) |
-| `ai4bharat_tts_server` | 8002 | Local Indic TTS (optional) |
+| `msingi_stt_server` | 8001 | Local Indic STT (optional) |
+| `msingi_tts_server` | 8002 | Local Indic TTS (optional) |
 
 ---
 
@@ -53,7 +53,7 @@ A complete voice AI building block with telephony integration, featuring real-ti
 - Docker & Docker Compose
 - Node.js 18+ (for local frontend development)
 - Python 3.10+ (for local voice server development)
-- CUDA-capable GPU (optional, for local AI4Bharat servers)
+- CUDA-capable GPU (optional, for local Msingi servers)
 
 ### 1. Clone and Setup Environment
 
@@ -76,9 +76,9 @@ cp voicera_frontend/.env.example voicera_frontend/.env.local
 # Voice Server
 cp voice_2_voice_server/.env.example voice_2_voice_server/.env
 
-# AI4Bharat servers (optional)
-cp ai4bharat_stt_server/.env.example ai4bharat_stt_server/.env
-cp ai4bharat_tts_server/.env.example ai4bharat_tts_server/.env
+# Msingi servers (optional)
+cp msingi_stt_server/.env.example msingi_stt_server/.env
+cp msingi_tts_server/.env.example msingi_tts_server/.env
 ```
 
 See [Environment Configuration](#environment-configuration) below for detailed variable descriptions.
@@ -123,7 +123,7 @@ The Makefile provides convenient commands for managing the services:
 | Command | Description |
 |---------|-------------|
 | `make start-frontend` | Start frontend dev server locally (kills existing :3000 process) |
-| `make start-voice-only-services` | Start AI4Bharat STT/TTS and voice server locally (requires venv) |
+| `make start-voice-only-services` | Start Msingi STT/TTS and voice server locally (requires venv) |
 | `make start-dev` | Start everything for local development |
 | `make stop-dev` | Stop all development services |
 | `make stop-all-ports` | Force kill all service ports (3000, 27017, 8000, 8001, 8002, 7860) |
@@ -139,7 +139,7 @@ The Makefile provides convenient commands for managing the services:
 MONGODB_HOST=localhost          # Use 'mongodb' when running in Docker
 MONGODB_PORT=27017
 MONGODB_USER=admin
-MONGODB_PASSWORD=admin123
+MONGODB_PASSWORD=your-mongodb-password
 MONGODB_DATABASE=voicera
 MONGODB_AUTH_SOURCE=admin
 
@@ -209,12 +209,12 @@ MINIO_SECURE=false
 BHASHINI_API_KEY=your-bhashini-api-key
 BHASHINI_SOCKET_URL=wss://dhruva-api.bhashini.gov.in
 
-# Local AI4Bharat Servers (optional)
-AI4BHARAT_STT_URL=http://localhost:8001
-AI4BHARAT_TTS_URL=http://localhost:8002
+# Local Msingi Servers (optional)
+MSINGI_STT_URL=http://localhost:8001
+MSINGI_TTS_URL=http://localhost:8002
 ```
 
-### AI4Bharat STT Server (`ai4bharat_stt_server/.env`)
+### Msingi STT Server (`msingi_stt_server/.env`)
 
 ```bash
 # HuggingFace Token (if model is gated)
@@ -224,7 +224,7 @@ HF_TOKEN=your-huggingface-token
 PORT=8001
 ```
 
-### AI4Bharat TTS Server (`ai4bharat_tts_server/.env`)
+### Msingi TTS Server (`msingi_tts_server/.env`)
 
 ```bash
 # HuggingFace Token (if model is gated)
@@ -261,17 +261,17 @@ PORT=8002
    python main.py
    ```
 
-4. **Start AI4Bharat servers (optional, requires GPU):**
+4. **Start Msingi servers (optional, requires GPU):**
    ```bash
    # STT Server
-   cd ai4bharat_stt_server
+   cd msingi_stt_server
    python -m venv venv
    source venv/bin/activate
    pip install -r requirements.txt
    python server.py --port 8001
 
    # TTS Server (in another terminal)
-   cd ai4bharat_tts_server
+   cd msingi_tts_server
    python -m venv venv
    source venv/bin/activate
    pip install -r requirements.txt

@@ -7,6 +7,9 @@ LLM_DEFAULT_MODELS = {
     "anthropic": "claude-sonnet-4-5-20250929",
     "Grok": "grok-3-beta",
     "grok": "grok-3-beta",
+    "AzureFoundry": "gpt-4o-mini",  # Azure AI Foundry OpenAI-compatible endpoint
+    "SoT": "CraneAILabs/swahili-gemma-1b",  # SoT Swahili Gemma (local)
+    "sot": "CraneAILabs/swahili-gemma-1b",
 }
 
 

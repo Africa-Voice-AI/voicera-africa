@@ -100,7 +100,7 @@
               "bulbul:v3": ["aditya", "ritu", "priya", "neha", "rahul", "pooja", "rohan", "simran", "kavya", "amit", "dev", "ishita", "shreya", "ratan", "varun", "manan", "sumit", "roopa", "kabir", "aayan", "shubh", "ashutosh", "advait", "amelia", "sophia", "anand", "tanya", "tarun", "sunny", "mani", "gokul", "vijay", "shruti", "suhani", "mohit", "kavitha", "rehan", "soham", "rupali"]
             }
           },
-          "ai4bharat": {
+          "msingi": {
             "available": true,
             "model": "indic-parler-tts",
             "voices": ["Rohit", "Divya", "Aman", "Rani"],
@@ -137,7 +137,7 @@
               "bulbul:v3": ["aditya", "ritu", "priya", "neha", "rahul", "pooja", "rohan", "simran", "kavya", "amit", "dev", "ishita", "shreya", "ratan", "varun", "manan", "sumit", "roopa", "kabir", "aayan", "shubh", "ashutosh", "advait", "amelia", "sophia", "anand", "tanya", "tarun", "sunny", "mani", "gokul", "vijay", "shruti", "suhani", "mohit", "kavitha", "rehan", "soham", "rupali"]
             }
           },
-          "ai4bharat": {
+          "msingi": {
             "available": true,
             "model": "indic-parler-tts",
             "voices": ["Arjun", "Aditi", "Tapan", "Rashmi", "Arnav", "Riya"],
@@ -174,7 +174,7 @@
               "bulbul:v3": ["aditya", "ritu", "priya", "neha", "rahul", "pooja", "rohan", "simran", "kavya", "amit", "dev", "ishita", "shreya", "ratan", "varun", "manan", "sumit", "roopa", "kabir", "aayan", "shubh", "ashutosh", "advait", "amelia", "sophia", "anand", "tanya", "tarun", "sunny", "mani", "gokul", "vijay", "shruti", "suhani", "mohit", "kavitha", "rehan", "soham", "rupali"]
             }
           },
-          "ai4bharat": {
+          "msingi": {
             "available": true,
             "model": "indic-parler-tts",
             "voices": ["Kavitha", "Jaya"],
@@ -205,7 +205,7 @@
               "bulbul:v3": ["aditya", "ritu", "priya", "neha", "rahul", "pooja", "rohan", "simran", "kavya", "amit", "dev", "ishita", "shreya", "ratan", "varun", "manan", "sumit", "roopa", "kabir", "aayan", "shubh", "ashutosh", "advait", "amelia", "sophia", "anand", "tanya", "tarun", "sunny", "mani", "gokul", "vijay", "shruti", "suhani", "mohit", "kavitha", "rehan", "soham", "rupali"]
             }
           },
-          "ai4bharat": {
+          "msingi": {
             "available": true,
             "model": "indic-parler-tts",
             "voices": ["Prakash", "Lalitha", "Kiran"],
@@ -242,7 +242,7 @@
               "bulbul:v3": ["aditya", "ritu", "priya", "neha", "rahul", "pooja", "rohan", "simran", "kavya", "amit", "dev", "ishita", "shreya", "ratan", "varun", "manan", "sumit", "roopa", "kabir", "aayan", "shubh", "ashutosh", "advait", "amelia", "sophia", "anand", "tanya", "tarun", "sunny", "mani", "gokul", "vijay", "shruti", "suhani", "mohit", "kavitha", "rehan", "soham", "rupali"]
             }
           },
-          "ai4bharat": {
+          "msingi": {
             "available": true,
             "model": "indic-parler-tts",
             "voices": ["Sanjay", "Sunita", "Nikhil", "Radha", "Varun", "Isha"],
@@ -279,7 +279,7 @@
               "bulbul:v3": ["aditya", "ritu", "priya", "neha", "rahul", "pooja", "rohan", "simran", "kavya", "amit", "dev", "ishita", "shreya", "ratan", "varun", "manan", "sumit", "roopa", "kabir", "aayan", "shubh", "ashutosh", "advait", "amelia", "sophia", "anand", "tanya", "tarun", "sunny", "mani", "gokul", "vijay", "shruti", "suhani", "mohit", "kavitha", "rehan", "soham", "rupali"]
             }
           },
-          "ai4bharat": {
+          "msingi": {
             "available": true,
             "model": "indic-parler-tts",
             "voices": ["Yash", "Neha"],
@@ -316,7 +316,7 @@
               "bulbul:v3": ["aditya", "ritu", "priya", "neha", "rahul", "pooja", "rohan", "simran", "kavya", "amit", "dev", "ishita", "shreya", "ratan", "varun", "manan", "sumit", "roopa", "kabir", "aayan", "shubh", "ashutosh", "advait", "amelia", "sophia", "anand", "tanya", "tarun", "sunny", "mani", "gokul", "vijay", "shruti", "suhani", "mohit", "kavitha", "rehan", "soham", "rupali"]
             }
           },
-          "ai4bharat": {
+          "msingi": {
             "available": true,
             "model": "indic-parler-tts",
             "voices": ["Suresh", "Anu", "Chetan", "Vidya"],
@@ -353,7 +353,7 @@
               "bulbul:v3": ["aditya", "ritu", "priya", "neha", "rahul", "pooja", "rohan", "simran", "kavya", "amit", "dev", "ishita", "shreya", "ratan", "varun", "manan", "sumit", "roopa", "kabir", "aayan", "shubh", "ashutosh", "advait", "amelia", "sophia", "anand", "tanya", "tarun", "sunny", "mani", "gokul", "vijay", "shruti", "suhani", "mohit", "kavitha", "rehan", "soham", "rupali"]
             }
           },
-          "ai4bharat": {
+          "msingi": {
             "available": true,
             "model": "indic-parler-tts",
             "voices": ["Anjali", "Anju", "Harish"],
@@ -390,7 +390,7 @@
               "bulbul:v3": ["aditya", "ritu", "priya", "neha", "rahul", "pooja", "rohan", "simran", "kavya", "amit", "dev", "ishita", "shreya", "ratan", "varun", "manan", "sumit", "roopa", "kabir", "aayan", "shubh", "ashutosh", "advait", "amelia", "sophia", "anand", "tanya", "tarun", "sunny", "mani", "gokul", "vijay", "shruti", "suhani", "mohit", "kavitha", "rehan", "soham", "rupali"]
             }
           },
-          "ai4bharat": {
+          "msingi": {
             "available": true,
             "model": "indic-parler-tts",
             "voices": ["Divjot", "Gurpreet"],
@@ -427,7 +427,7 @@
               "bulbul:v3": ["aditya", "ritu", "priya", "neha", "rahul", "pooja", "rohan", "simran", "kavya", "amit", "dev", "ishita", "shreya", "ratan", "varun", "manan", "sumit", "roopa", "kabir", "aayan", "shubh", "ashutosh", "advait", "amelia", "sophia", "anand", "tanya", "tarun", "sunny", "mani", "gokul", "vijay", "shruti", "suhani", "mohit", "kavitha", "rehan", "soham", "rupali"]
             }
           },
-          "ai4bharat": {
+          "msingi": {
             "available": true,
             "model": "indic-parler-tts",
             "voices": ["Manas", "Debjani"],
@@ -463,7 +463,7 @@
               "bulbul:v3": ["aditya", "ritu", "priya", "neha", "rahul", "pooja", "rohan", "simran", "kavya", "amit", "dev", "ishita", "shreya", "ratan", "varun", "manan", "sumit", "roopa", "kabir", "aayan", "shubh", "ashutosh", "advait", "amelia", "sophia", "anand", "tanya", "tarun", "sunny", "mani", "gokul", "vijay", "shruti", "suhani", "mohit", "kavitha", "rehan", "soham", "rupali"]
             }
           },
-          "ai4bharat": {
+          "msingi": {
             "available": true,
             "model": "indic-parler-tts",
             "voices": ["Amit", "Sita", "Poonam", "Rakesh"],
@@ -496,7 +496,7 @@
             "available": false,
             "voices": []
           },
-          "ai4bharat": {
+          "msingi": {
             "available": true,
             "model": "indic-parler-tts",
             "voices": ["Urdu speakers available"],
@@ -529,7 +529,7 @@
             "available": false,
             "voices": []
           },
-          "ai4bharat": {
+          "msingi": {
             "available": true,
             "model": "indic-parler-tts",
             "voices": ["Amrita"],
@@ -555,7 +555,7 @@
             "available": false,
             "voices": []
           },
-          "ai4bharat": {
+          "msingi": {
             "available": true,
             "model": "indic-parler-tts",
             "voices": ["Aryan"],
@@ -587,7 +587,7 @@
             "available": false,
             "voices": []
           },
-          "ai4bharat": {
+          "msingi": {
             "available": true,
             "model": "indic-parler-tts",
             "voices": ["Laishram", "Ranjit"],
@@ -619,7 +619,7 @@
             "available": false,
             "voices": []
           },
-          "ai4bharat": {
+          "msingi": {
             "available": true,
             "model": "indic-parler-tts",
             "voices": ["Bikram", "Maya", "Kalpana"],
@@ -645,7 +645,7 @@
             "available": false,
             "voices": []
           },
-          "ai4bharat": {
+          "msingi": {
             "available": true,
             "model": "indic-parler-tts",
             "voices": ["Karan"],
@@ -677,7 +677,7 @@
             "available": false,
             "voices": []
           },
-          "ai4bharat": {
+          "msingi": {
             "available": true,
             "model": "indic-parler-tts",
             "voices": ["Konkani speakers available"],
@@ -710,7 +710,7 @@
             "available": false,
             "voices": []
           },
-          "ai4bharat": {
+          "msingi": {
             "available": true,
             "model": "indic-parler-tts",
             "voices": ["Maithili speakers available"],
@@ -743,7 +743,7 @@
             "available": false,
             "voices": []
           },
-          "ai4bharat": {
+          "msingi": {
             "available": true,
             "model": "indic-parler-tts",
             "voices": ["Santali speakers available"],
@@ -776,7 +776,7 @@
             "available": false,
             "voices": []
           },
-          "ai4bharat": {
+          "msingi": {
             "available": true,
             "model": "indic-parler-tts",
             "voices": ["Sindhi speakers available"],
@@ -788,6 +788,17 @@
             "model": "bhashini-indic-parler",
             "voices": ["Divya"],
             "recommended_voices": ["Divya"]
+          }
+        }
+      },
+      "Swahili": {
+        "models": {
+          "msingi": {
+            "available": true,
+            "model": "mms-tts-swh",
+            "voices": ["default"],
+            "recommended_voices": ["default"],
+            "note": "Facebook MMS-TTS Swahili model"
           }
         }
       }
@@ -919,7 +930,7 @@
           }
         ]
       },
-      "ai4bharat": {
+      "msingi": {
         "controls": [
           {
             "id": "description",
@@ -928,7 +939,7 @@
             "description": "Choose a description that defines the voice characteristics"
           }
         ],
-        "note": "AI4Bharat uses description-based voice control. Select a voice description to customize pitch, pace, and expression."
+        "note": "Msingi uses description-based voice control. Select a voice description to customize pitch, pace, and expression."
       },
       "bhashini": {
         "controls": [
@@ -1028,7 +1039,7 @@
           "recommended": true
         }
       },
-      "ai4bharat": {
+      "msingi": {
         "indic-parler-tts": {
           "description": "Multilingual Indic TTS with 69 voices across 21 languages",
           "streaming": false,
@@ -1059,27 +1070,27 @@
       "priority": {
         "English (United States)": ["cartesia:sonic-3", "sarvam:bulbul:v3", "sarvam:bulbul:v2", "deepgram:aura-2", "gcp:Chirp3-HD"],
         "English (India)": ["cartesia:sonic-3", "sarvam:bulbul:v3", "sarvam:bulbul:v2", "deepgram:aura-2", "gcp:Chirp3-HD"],
-        "Hindi": ["sarvam:bulbul:v3", "bhashini:bhashini indic parler", "ai4bharat:indic-parler-tts", "cartesia:sonic-3", "gcp:Chirp3-HD"],
-        "Bengali": ["sarvam:bulbul:v3", "bhashini:bhashini indic parler", "ai4bharat:indic-parler-tts", "gcp:Chirp3-HD"],
-        "Tamil": ["sarvam:bulbul:v3", "bhashini:bhashini indic parler", "ai4bharat:indic-parler-tts", "gcp:Chirp3-HD"],
-        "Telugu": ["sarvam:bulbul:v3", "bhashini:bhashini indic parler", "ai4bharat:indic-parler-tts", "gcp:Chirp3-HD"],
-        "Marathi": ["sarvam:bulbul:v3", "bhashini:bhashini indic parler", "ai4bharat:indic-parler-tts", "gcp:Chirp3-HD"],
-        "Gujarati": ["sarvam:bulbul:v3", "bhashini:bhashini indic parler", "ai4bharat:indic-parler-tts", "gcp:Chirp3-HD"],
-        "Kannada": ["sarvam:bulbul:v3", "bhashini:bhashini indic parler", "ai4bharat:indic-parler-tts", "gcp:Chirp3-HD"],
-        "Malayalam": ["sarvam:bulbul:v3", "bhashini:bhashini indic parler", "ai4bharat:indic-parler-tts", "gcp:Chirp3-HD"],
-        "Punjabi": ["sarvam:bulbul:v3", "bhashini:bhashini indic parler", "ai4bharat:indic-parler-tts", "gcp:Chirp3-HD"],
-        "Odia": ["sarvam:bulbul:v3", "bhashini:bhashini indic parler", "ai4bharat:indic-parler-tts"],
-        "Assamese": ["sarvam:bulbul:v3", "bhashini:bhashini indic parler", "ai4bharat:indic-parler-tts"],
-        "Urdu": ["bhashini:bhashini indic parler", "ai4bharat:indic-parler-tts", "gcp:Chirp3-HD"],
-        "Nepali": ["bhashini:bhashini indic parler", "ai4bharat:indic-parler-tts"],
-        "Sanskrit": ["bhashini:bhashini indic parler", "ai4bharat:indic-parler-tts"],
-        "Manipuri": ["bhashini:bhashini indic parler", "ai4bharat:indic-parler-tts"],
-        "Bodo": ["bhashini:bhashini indic parler", "ai4bharat:indic-parler-tts"],
-        "Dogri": ["bhashini:bhashini indic parler", "ai4bharat:indic-parler-tts"],
-        "Konkani": ["bhashini:bhashini indic parler", "ai4bharat:indic-parler-tts"],
-        "Maithili": ["bhashini:bhashini indic parler", "ai4bharat:indic-parler-tts"],
-        "Santali": ["bhashini:bhashini indic parler", "ai4bharat:indic-parler-tts"],
-        "Sindhi": ["bhashini:bhashini indic parler", "ai4bharat:indic-parler-tts"]
+        "Hindi": ["sarvam:bulbul:v3", "bhashini:bhashini indic parler", "msingi:indic-parler-tts", "cartesia:sonic-3", "gcp:Chirp3-HD"],
+        "Bengali": ["sarvam:bulbul:v3", "bhashini:bhashini indic parler", "msingi:indic-parler-tts", "gcp:Chirp3-HD"],
+        "Tamil": ["sarvam:bulbul:v3", "bhashini:bhashini indic parler", "msingi:indic-parler-tts", "gcp:Chirp3-HD"],
+        "Telugu": ["sarvam:bulbul:v3", "bhashini:bhashini indic parler", "msingi:indic-parler-tts", "gcp:Chirp3-HD"],
+        "Marathi": ["sarvam:bulbul:v3", "bhashini:bhashini indic parler", "msingi:indic-parler-tts", "gcp:Chirp3-HD"],
+        "Gujarati": ["sarvam:bulbul:v3", "bhashini:bhashini indic parler", "msingi:indic-parler-tts", "gcp:Chirp3-HD"],
+        "Kannada": ["sarvam:bulbul:v3", "bhashini:bhashini indic parler", "msingi:indic-parler-tts", "gcp:Chirp3-HD"],
+        "Malayalam": ["sarvam:bulbul:v3", "bhashini:bhashini indic parler", "msingi:indic-parler-tts", "gcp:Chirp3-HD"],
+        "Punjabi": ["sarvam:bulbul:v3", "bhashini:bhashini indic parler", "msingi:indic-parler-tts", "gcp:Chirp3-HD"],
+        "Odia": ["sarvam:bulbul:v3", "bhashini:bhashini indic parler", "msingi:indic-parler-tts"],
+        "Assamese": ["sarvam:bulbul:v3", "bhashini:bhashini indic parler", "msingi:indic-parler-tts"],
+        "Urdu": ["bhashini:bhashini indic parler", "msingi:indic-parler-tts", "gcp:Chirp3-HD"],
+        "Nepali": ["bhashini:bhashini indic parler", "msingi:indic-parler-tts"],
+        "Sanskrit": ["bhashini:bhashini indic parler", "msingi:indic-parler-tts"],
+        "Manipuri": ["bhashini:bhashini indic parler", "msingi:indic-parler-tts"],
+        "Bodo": ["bhashini:bhashini indic parler", "msingi:indic-parler-tts"],
+        "Dogri": ["bhashini:bhashini indic parler", "msingi:indic-parler-tts"],
+        "Konkani": ["bhashini:bhashini indic parler", "msingi:indic-parler-tts"],
+        "Maithili": ["bhashini:bhashini indic parler", "msingi:indic-parler-tts"],
+        "Santali": ["bhashini:bhashini indic parler", "msingi:indic-parler-tts"],
+        "Sindhi": ["bhashini:bhashini indic parler", "msingi:indic-parler-tts"]
       }
     }
   }

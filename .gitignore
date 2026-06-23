@@ -3,3 +3,20 @@ __pycache__/
 *.pyo
 files/
 local_files/
+
+# Local environment and runtime artifacts
+.env
+.env.*
+!.env.example
+!*.env.example
+.gradio/
+output/
+*.wav
+*.mp3
+*.pem
+
+# Frontend/build artifacts (also covered in voicera_frontend/.gitignore)
+node_modules/
+.next/
+out/
+build/

@@ -1,0 +1,29 @@
+# Swahili Voice Pipeline - Requirements
+# All components run on CPU (no GPU needed)
+
+# Core ML
+torch>=2.0
+transformers>=4.40
+accelerate
+
+# ASR (Whisper Swahili)
+# Model: PaschalK/whisper-swahili-small
+librosa
+soundfile
+
+# LLM (Swahili Gemma 1B)
+# Model: CraneAILabs/swahili-gemma-1b
+# Uses transformers AutoModelForCausalLM
+
+# TTS - Primary: MMS-TTS Swahili (lightweight)
+# Model: facebook/mms-tts-swh
+# Uses transformers VitsModel
+
+# TTS - Optional: Chatterbox (heavier, better quality)
+# Model: ResembleAI/chatterbox
+chatterbox-tts>=0.1.0
+torchaudio
+
+# Audio I/O
+scipy
+numpy

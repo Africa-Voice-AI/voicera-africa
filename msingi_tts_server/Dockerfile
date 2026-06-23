@@ -26,8 +26,8 @@ COPY . .
 EXPOSE 8002
 
 # Note: Pass HF_TOKEN as environment variable at runtime for gated models.
-# For Podman: docker run --device nvidia.com/gpu=all -p 8002:8002 --env-file .env ai4bharat-tts-server
-# For Docker: docker run --gpus all -p 8002:8002 --env-file .env ai4bharat-tts-server
+# For Podman: docker run --device nvidia.com/gpu=all -p 8002:8002 --env-file .env msingi-tts-server
+# For Docker: docker run --gpus all -p 8002:8002 --env-file .env msingi-tts-server
 
 # Run the application
 CMD ["uvicorn", "server:app", "--host", "0.0.0.0", "--port", "8002"]

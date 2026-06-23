@@ -59,7 +59,7 @@ STT_LANGUAGE_MAP = {
         "Punjabi": "pa-IN",
         "Odia": "od-IN",
     },
-    "AI4Bharat": {
+    "Msingi": {
         "Hindi": "hi",
         "Bengali": "bn",
         "Tamil": "ta",
@@ -72,6 +72,7 @@ STT_LANGUAGE_MAP = {
         "Assamese": "as",
         "Odia": "or",
         "Nepali": "ne",
+        "Swahili": "sw",
     },
     "ElevenLabs": {
         "Hindi": "hi",

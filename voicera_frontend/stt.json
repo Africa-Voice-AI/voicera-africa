@@ -23,7 +23,7 @@
           "gcp": ["chirp_3", "chirp_2", "long", "short", "telephony"],
           "sarvam": ["saarika:v2", "saarika:v2.5"],
           "elevenlabs": ["scribe-v2", "scribe-v2-realtime"],
-          "ai4bharat": ["indic-conformer-stt"],
+          "msingi": ["indic-conformer-stt"],
           "bhashini": ["bhashini/ai4bharat/conformer-multilingual-asr"]
         }
       },
@@ -33,7 +33,7 @@
           "gcp": ["chirp_3", "chirp_2"],
           "sarvam": ["saarika:v2", "saarika:v2.5"],
           "elevenlabs": ["scribe-v2", "scribe-v2-realtime"],
-          "ai4bharat": ["indic-conformer-stt"],
+          "msingi": ["indic-conformer-stt"],
           "bhashini": ["bhashini/ai4bharat/conformer-multilingual-asr"]
         }
       },
@@ -42,7 +42,7 @@
           "deepgram": [],
           "gcp": ["chirp_3", "chirp_2"],
           "sarvam": ["saarika:v2", "saarika:v2.5"],
-          "ai4bharat": ["indic-conformer-stt"],
+          "msingi": ["indic-conformer-stt"],
           "bhashini": ["bhashini/ai4bharat/conformer-multilingual-asr"]
         }
       },
@@ -51,7 +51,7 @@
           "deepgram": [],
           "gcp": ["chirp_3", "chirp_2"],
           "sarvam": ["saarika:v2", "saarika:v2.5"],
-          "ai4bharat": ["indic-conformer-stt"],
+          "msingi": ["indic-conformer-stt"],
           "bhashini": ["bhashini/ai4bharat/conformer-multilingual-asr"]
         }
       },
@@ -60,7 +60,7 @@
           "deepgram": [],
           "gcp": ["chirp_3", "chirp_2"],
           "sarvam": ["saarika:v2", "saarika:v2.5"],
-          "ai4bharat": ["indic-conformer-stt"],
+          "msingi": ["indic-conformer-stt"],
           "bhashini": ["bhashini/ai4bharat/conformer-multilingual-asr"]
         }
       },
@@ -69,7 +69,7 @@
           "deepgram": [],
           "gcp": ["chirp_3", "chirp_2"],
           "sarvam": ["saarika:v2", "saarika:v2.5"],
-          "ai4bharat": ["indic-conformer-stt"],
+          "msingi": ["indic-conformer-stt"],
           "bhashini": ["bhashini/ai4bharat/conformer-multilingual-asr"]
         }
       },
@@ -78,7 +78,7 @@
           "deepgram": [],
           "gcp": ["chirp_3", "chirp_2"],
           "sarvam": ["saarika:v2", "saarika:v2.5"],
-          "ai4bharat": ["indic-conformer-stt"],
+          "msingi": ["indic-conformer-stt"],
           "bhashini": ["bhashini/ai4bharat/conformer-multilingual-asr"]
         }
       },
@@ -87,7 +87,7 @@
           "deepgram": [],
           "gcp": ["chirp_3", "chirp_2"],
           "sarvam": ["saarika:v2", "saarika:v2.5"],
-          "ai4bharat": ["indic-conformer-stt"],
+          "msingi": ["indic-conformer-stt"],
           "bhashini": ["bhashini/ai4bharat/conformer-multilingual-asr"]
         }
       },
@@ -96,7 +96,7 @@
           "deepgram": [],
           "gcp": ["chirp_3", "chirp_2"],
           "sarvam": ["saarika:v2", "saarika:v2.5"],
-          "ai4bharat": ["indic-conformer-stt"],
+          "msingi": ["indic-conformer-stt"],
           "bhashini": ["bhashini/ai4bharat/conformer-multilingual-asr"]
         }
       },
@@ -105,7 +105,7 @@
           "deepgram": [],
           "gcp": ["chirp_3", "chirp_2"],
           "sarvam": ["saarika:v2", "saarika:v2.5"],
-          "ai4bharat": ["indic-conformer-stt"],
+          "msingi": ["indic-conformer-stt"],
           "bhashini": ["bhashini/ai4bharat/conformer-multilingual-asr"]
         }
       },
@@ -114,7 +114,7 @@
           "deepgram": [],
           "gcp": ["chirp_3", "chirp_2"],
           "sarvam": [],
-          "ai4bharat": ["indic-conformer-stt"],
+          "msingi": ["indic-conformer-stt"],
           "bhashini": ["bhashini/ai4bharat/conformer-multilingual-asr"]
         }
       },
@@ -123,8 +123,13 @@
           "deepgram": [],
           "gcp": ["chirp_3", "chirp_2"],
           "sarvam": [],
-          "ai4bharat": ["indic-conformer-stt"],
+          "msingi": ["indic-conformer-stt"],
           "bhashini": ["bhashini/ai4bharat/conformer-multilingual-asr"]
+        }
+      },
+      "Swahili": {
+        "models": {
+          "msingi": ["whisper-swahili-small"]
         }
       }
     },
@@ -186,16 +191,16 @@
           "recommended": true
         }
       },
-      "ai4bharat": {
+      "msingi": {
         "indic-conformer-stt": {
-          "description": "AI4Bharat Indic Conformer ASR model for Indian languages",
+          "description": "Msingi Indic Conformer ASR model for Indian languages",
           "streaming": true,
           "recommended": true
         }
       },
       "bhashini": {
         "bhashini/ai4bharat/conformer-multilingual-asr": {
-          "description": "Bhashini multilingual ASR model powered by AI4Bharat Conformer",
+          "description": "Bhashini multilingual ASR model powered by Msingi Conformer",
           "streaming": true,
           "recommended": true
         }
@@ -229,7 +234,8 @@
         "Punjabi": ["sarvam:saarika:v2.5", "gcp:chirp_3"],
         "Odia": ["sarvam:saarika:v2.5", "gcp:chirp_3"],
         "Assamese": ["gcp:chirp_3"],
-        "Urdu": ["gcp:chirp_3"]
+        "Urdu": ["gcp:chirp_3"],
+        "Swahili": ["msingi:whisper-swahili-small"]
       }
     }
   }

@@ -1,0 +1,122 @@
+###############################################################################
+# VoicERA VoIP Stack — 3CX + Jambonz + Msingi AI Pipeline
+#
+# Full telephony stack for Swahili voice AI over phone calls.
+#
+# Architecture:
+#   Phone → 3CX (PBX) → Jambonz (Voice AI) → Msingi Bridge → sauti-asr/tts + Gemma LLM
+#
+# Prerequisites:
+#   1. A SIP trunk provider (or phone number from Twilio/Telnyx/etc)
+#   2. 3CX license (free tier: up to 10 users)
+#   3. Jambonz portal configured with custom speech vendor
+#
+# Quick start (without 3CX, direct Jambonz):
+#   docker compose -f docker-compose.voip.yml up
+#
+# With 3CX:
+#   1. Install 3CX separately (requires dedicated VM)
+#   2. Create SIP trunk pointing to Jambonz SBC IP
+#   3. Configure Jambonz with custom speech vendor pointing to bridge
+#
+# Environment variables:
+#   JAMBONZ_API_KEY  - API key for bridge auth (default: crane-ai-voicera)
+#   STT_MODEL        - HF model for ASR (default: msingiai/sauti-asr)
+#   LLM_MODEL        - HF model for LLM (default: CraneAILabs/swahili-gemma-1b)
+###############################################################################
+
+services:
+
+  # ── Msingi AI Speech Services ──────────────────────────────────────────────
+
+  stt:
+    build:
+      context: ./msingi_stt_server
+      dockerfile: ../deploy/Dockerfile
+    container_name: voicera_stt
+    command: python server.py --model ${STT_MODEL:-msingiai/sauti-asr} --port 8001
+    ports:
+      - "8001:8001"
+    volumes:
+      - hf_cache:/root/.cache/huggingface
+      - ./msingi_stt_server:/app
+    working_dir: /app
+    environment:
+      - TRANSFORMERS_CACHE=/root/.cache/huggingface
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+
+  tts:
+    build:
+      context: ./msingi_tts_server
+      dockerfile: ../deploy/Dockerfile
+    container_name: voicera_tts
+    command: python server.py
+    ports:
+      - "8002:8002"
+    volumes:
+      - hf_cache:/root/.cache/huggingface
+      - ./msingi_tts_server:/app
+      - ./ckpts:/app/ckpts
+      - ./ref_audio:/app/ref_audio
+    working_dir: /app
+    environment:
+      - TRANSFORMERS_CACHE=/root/.cache/huggingface
+      - SAUTI_TTS_CKPT=/app/ckpts/sauti_tts
+      - SAUTI_TTS_REF_AUDIO=/app/ref_audio/default.wav
+    restart: unless-stopped
+
+  llm:
+    build:
+      context: ./deploy
+      dockerfile: Dockerfile
+    container_name: voicera_llm
+    command: python llm_server.py --backend vllm --model ${LLM_MODEL:-CraneAILabs/swahili-gemma-1b} --port 8080
+    ports:
+      - "8080:8080"
+    volumes:
+      - hf_cache:/root/.cache/huggingface
+    environment:
+      - TRANSFORMERS_CACHE=/root/.cache/huggingface
+    restart: unless-stopped
+
+  # ── Jambonz Bridge ────────────────────────────────────────────────────────
+  # Translates Jambonz Custom Speech API ↔ Msingi AI endpoints
+  # Register in Jambonz portal as custom speech vendor:
+  #   STT WebSocket: ws://bridge:3456/transcribe
+  #   TTS HTTP:      http://bridge:3456/synthesize
+
+  bridge:
+    build:
+      context: ./jambonz_bridge
+      dockerfile: ../deploy/Dockerfile
+    container_name: voicera_bridge
+    command: >
+      python server.py
+      --port 3456
+      --stt-url http://stt:8001
+      --tts-url http://tts:8002
+      --api-key ${JAMBONZ_API_KEY:-crane-ai-voicera}
+    ports:
+      - "3456:3456"
+    volumes:
+      - ./jambonz_bridge:/app
+    working_dir: /app
+    depends_on:
+      - stt
+      - tts
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:3456/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+volumes:
+  hf_cache:
+    driver: local

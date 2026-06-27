@@ -216,8 +216,10 @@ Agent configs are JSON files in `agent_configs/`. Example:
 | `CARTESIA_API_KEY` | * | - | Cartesia API key |
 | `GOOGLE_STT_CREDENTIALS_PATH` | * | credentials/google_stt.json | Google STT credentials |
 | `GOOGLE_TTS_CREDENTIALS_PATH` | * | credentials/google_tts.json | Google TTS credentials |
-| `INDIC_STT_SERVER_URL` | * | - | Msingi STT server WebSocket URL |
-| `INDIC_TTS_SERVER_URL` | * | - | Msingi TTS server URL |
+| `MSINGI_STT_URL` | * | - | Msingi-compatible STT REST server URL, for example the Swahili ASR plugin on `http://localhost:8001` |
+| `INDIC_STT_SERVER_URL` | No | - | Legacy fallback for older Msingi STT deployments |
+| `MSINGI_TTS_URL` | * | - | Msingi-compatible TTS REST server URL |
+| `INDIC_TTS_SERVER_URL` | No | - | Legacy fallback for older Msingi TTS deployments |
 
 \* Required based on configured providers
 

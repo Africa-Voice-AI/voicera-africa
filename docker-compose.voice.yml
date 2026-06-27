@@ -2,7 +2,7 @@
 # VoicERA Voice Pipeline - Docker Compose (Msingi AI + Crane AI)
 #
 # Runs STT + TTS + LLM as standalone microservices.
-# Default: Msingi AI sauti-asr/sauti-tts + Crane AI swahili-gemma-1b
+# Default: Swahili ASR plugin + Msingi AI sauti-tts + Crane AI swahili-gemma-1b
 #
 # Usage:
 #   docker compose -f docker-compose.voice.yml up
@@ -18,15 +18,15 @@
 services:
   stt:
     build:
-      context: ./msingi_stt_server
-      dockerfile: ../deploy/Dockerfile
+      context: ./swahili_stt_server
+      dockerfile: Dockerfile
     container_name: voicera_stt
     command: python server.py --model ${STT_MODEL:-msingiai/sauti-asr} --port 8001
     ports:
       - "8001:8001"
     volumes:
       - hf_cache:/root/.cache/huggingface
-      - ./msingi_stt_server:/app
+      - ./swahili_stt_server:/app
     working_dir: /app
     environment:
       - TRANSFORMERS_CACHE=/root/.cache/huggingface

@@ -41,7 +41,7 @@ A complete voice AI building block with telephony integration, featuring real-ti
 | `voice_server` | 7860 | Real-time voice processing with Pipecat |
 | `mongodb` | 27017 | Primary database |
 | `minio` | 9000/9001 | Object storage for recordings & transcripts |
-| `msingi_stt_server` | 8001 | Local Indic STT (optional) |
+| `swahili_stt_server` | 8001 | Swahili ASR plugin for the Msingi-compatible STT interface |
 | `msingi_tts_server` | 8002 | Local Indic TTS (optional) |
 
 ---
@@ -209,12 +209,12 @@ MINIO_SECURE=false
 BHASHINI_API_KEY=your-bhashini-api-key
 BHASHINI_SOCKET_URL=wss://dhruva-api.bhashini.gov.in
 
-# Local Msingi Servers (optional)
+# Local Msingi-compatible voice plugins
 MSINGI_STT_URL=http://localhost:8001
 MSINGI_TTS_URL=http://localhost:8002
 ```
 
-### Msingi STT Server (`msingi_stt_server/.env`)
+### Swahili ASR Plugin (`swahili_stt_server/.env`)
 
 ```bash
 # HuggingFace Token (if model is gated)

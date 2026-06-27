@@ -46,9 +46,9 @@ class IndicConformerRESTSTTService(STTService):
         
         super().__init__(sample_rate=sample_rate, **kwargs)
         
-        server_url = os.getenv("INDIC_STT_SERVER_URL")
+        server_url = os.getenv("MSINGI_STT_URL") or os.getenv("INDIC_STT_SERVER_URL")
         if not server_url:
-            raise ValueError("INDIC_STT_SERVER_URL environment variable not set")
+            raise ValueError("MSINGI_STT_URL or INDIC_STT_SERVER_URL environment variable not set")
         
         self._server_url = server_url.rstrip('/') + "/transcribe"
         self._language_id = language_id
@@ -226,7 +226,7 @@ class IndicConformerRESTSTTService(STTService):
     def get_supported_languages(self) -> list:
         return [
             "as", "bn", "brx", "doi", "gu", "hi", "kn", "kok", "ks", "mai",
-            "ml", "mni", "mr", "ne", "or", "pa", "sa", "sat", "sd", "ta", "te", "ur"
+            "ml", "mni", "mr", "ne", "or", "pa", "sa", "sat", "sd", "sw", "ta", "te", "ur"
         ]
 
     def can_generate_metrics(self) -> bool:

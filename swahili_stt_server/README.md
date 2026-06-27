@@ -110,6 +110,8 @@ The voice server still accepts the legacy `INDIC_STT_SERVER_URL` variable for ba
 
 ## Evaluation
 
+See [DATA_PREP_AND_FINETUNING.md](DATA_PREP_AND_FINETUNING.md) for the dataset layout, data preparation rules, and model fine-tuning workflow used for this plugin.
+
 Create a CSV or JSONL manifest with labelled Swahili audio:
 
 ```csv

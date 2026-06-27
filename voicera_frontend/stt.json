@@ -129,7 +129,7 @@
       },
       "Swahili": {
         "models": {
-          "msingi": ["whisper-swahili-small"]
+          "msingi": ["sauti-asr"]
         }
       }
     },
@@ -196,6 +196,11 @@
           "description": "Msingi Indic Conformer ASR model for Indian languages",
           "streaming": true,
           "recommended": true
+        },
+        "sauti-asr": {
+          "description": "Msingi AI Sauti ASR model fine-tuned for Swahili speech recognition",
+          "streaming": true,
+          "recommended": true
         }
       },
       "bhashini": {
@@ -235,7 +240,7 @@
         "Odia": ["sarvam:saarika:v2.5", "gcp:chirp_3"],
         "Assamese": ["gcp:chirp_3"],
         "Urdu": ["gcp:chirp_3"],
-        "Swahili": ["msingi:whisper-swahili-small"]
+        "Swahili": ["msingi:sauti-asr"]
       }
     }
   }

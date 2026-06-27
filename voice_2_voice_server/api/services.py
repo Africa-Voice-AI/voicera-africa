@@ -157,6 +157,28 @@ def create_llm_service(
         service = GrokLLMService(api_key=api_key, model=resolved_model)
         service._user_aggregator_params = user_aggregator_params
         return service
+    elif provider_normalized in ("DeepSeek", "deepseek"):
+        if org_id:
+            api_key = fetch_integration_key(org_id, "DeepSeek")
+            if not api_key:
+                raise ServiceCreationError(
+                    "DeepSeek API key must be configured in Integrations for this organization."
+                )
+        else:
+            api_key = os.getenv("DEEPSEEK_API_KEY")
+            if not api_key:
+                raise ServiceCreationError("DEEPSEEK_API_KEY is required for DeepSeek LLM")
+        resolved_model = get_llm_model("DeepSeek", model)
+        user_aggregator_params = LLMUserAggregatorParams(
+            aggregation_timeout=args.get("aggregation_timeout", 0.05)
+        )
+        service = OpenAILLMService(
+            api_key=api_key,
+            model=resolved_model,
+            base_url="https://api.deepseek.com",
+        )
+        service._user_aggregator_params = user_aggregator_params
+        return service
     elif provider_normalized in ("SoT", "sot"):
         # SoT Swahili Gemma — local OpenAI-compatible endpoint
         api_key = os.getenv("SOT_API_KEY", "dummy")
@@ -303,7 +325,7 @@ def create_stt_service(
     
     elif provider == "Msingi":
         model = args.get("model") or stt_config.get("model")
-        if model == "indic-conformer-stt":
+        if model in ["indic-conformer-stt", "sauti-asr"]:
             return IndicConformerRESTSTTService(
                 language_id=STT_LANGUAGE_MAP[provider][language],
                 sample_rate=16000,
@@ -311,7 +333,10 @@ def create_stt_service(
                 vad_analyzer=vad_analyzer
             )
         else:
-            raise ServiceCreationError(f"Unknown Msingi STT model: {model}. Expected 'indic-conformer-stt'")
+            raise ServiceCreationError(
+                f"Unknown Msingi STT model: {model}. Expected 'indic-conformer-stt', "
+                "or 'sauti-asr'"
+            )
     
     elif provider == "Bhashini":
         if org_id:

@@ -1,0 +1,11 @@
+accelerate>=0.31,<1
+fastapi>=0.111,<1
+jiwer>=3.0,<4
+librosa>=0.10,<1
+numpy>=1.26,<3
+pydantic>=2,<3
+safetensors>=0.4,<1
+soundfile>=0.12,<1
+torch>=2.3
+transformers>=4.41,<5
+uvicorn[standard]>=0.30,<1

@@ -1,5 +1,5 @@
 """
-Swahili STT Server using PaschalK/whisper-swahili-small
+Swahili STT Server using msingiai/sauti-asr.
 Matches the Msingi /transcribe REST API interface.
 """
 
@@ -12,18 +12,18 @@ import torch
 from fastapi import FastAPI
 from pydantic import BaseModel
 import uvicorn
-from transformers import WhisperProcessor, WhisperForConditionalGeneration
+from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor, pipeline
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--port", type=int, default=8001)
+parser.add_argument("--model", type=str, default="msingiai/sauti-asr")
 args = parser.parse_args()
 
 TARGET_SAMPLE_RATE = 16000
 MIN_SAMPLES = 1600
 
 app = FastAPI(title="Swahili STT Server")
-model = None
-processor = None
+pipe = None
 device = None
 
 
@@ -41,25 +41,13 @@ def transcribe_sync(audio_np: np.ndarray, language_id: str) -> str:
         if len(audio_np) < MIN_SAMPLES:
             return ""
 
-        # Whisper expects float32 audio normalized to [-1, 1]
-        input_features = processor(
-            audio_np,
-            sampling_rate=TARGET_SAMPLE_RATE,
-            return_tensors="pt",
-        ).input_features.to(device)
-
-        with torch.no_grad():
-            predicted_ids = model.generate(
-                input_features,
-                language="sw",
-                task="transcribe",
-                max_new_tokens=256,
-            )
-
-        text = processor.batch_decode(predicted_ids, skip_special_tokens=True)
-        if text and text[0]:
-            return text[0].strip()
-        return ""
+        result = pipe(
+            {"raw": audio_np, "sampling_rate": TARGET_SAMPLE_RATE},
+            chunk_length_s=25,
+            return_timestamps=False,
+        )
+        text = result.get("text", "")
+        return text.strip() if text else ""
 
     except Exception as e:
         print(f"Transcription error: {e}")
@@ -68,18 +56,35 @@ def transcribe_sync(audio_np: np.ndarray, language_id: str) -> str:
 
 @app.on_event("startup")
 async def load_model():
-    global model, processor, device
+    global pipe, device
     device = "cuda:0" if torch.cuda.is_available() else "cpu"
-    print(f"Loading Swahili Whisper model on {device}...")
+    torch_dtype = torch.float16 if torch.cuda.is_available() else torch.float32
 
-    model_name = "PaschalK/whisper-swahili-small"
-    processor = WhisperProcessor.from_pretrained(model_name)
-    model = WhisperForConditionalGeneration.from_pretrained(model_name).to(device).eval()
+    print(f"Loading {args.model} on {device}...")
+
+    model = AutoModelForSpeechSeq2Seq.from_pretrained(
+        args.model,
+        torch_dtype=torch_dtype,
+        low_cpu_mem_usage=True,
+        use_safetensors=True,
+    )
+    model.to(device)
+
+    processor = AutoProcessor.from_pretrained(args.model)
+    pipe = pipeline(
+        "automatic-speech-recognition",
+        model=model,
+        tokenizer=processor.tokenizer,
+        feature_extractor=processor.feature_extractor,
+        torch_dtype=torch_dtype,
+        device=device,
+        chunk_length_s=25,
+    )
 
     # Warm up
     dummy = np.zeros(TARGET_SAMPLE_RATE, dtype=np.float32)
     transcribe_sync(dummy, "sw")
-    print("Swahili STT model ready")
+    print(f"Swahili STT model ready ({args.model})")
 
 
 @app.post("/transcribe", response_model=TranscribeResponse)
@@ -97,9 +102,10 @@ async def transcribe(request: TranscribeRequest):
 @app.get("/health")
 async def health():
     return {
-        "status": "healthy" if model is not None else "loading",
+        "status": "healthy" if pipe is not None else "loading",
         "device": str(device),
-        "model": "PaschalK/whisper-swahili-small",
+        "model": args.model,
+        "provider": "Msingi AI",
     }
 
 

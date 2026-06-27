@@ -47,6 +47,8 @@ python -m modal run modal_sauti_asr_benchmark.py \
 
 ## Required Benchmark Dataset
 
+Data preparation and fine-tuning procedures are documented in [DATA_PREP_AND_FINETUNING.md](DATA_PREP_AND_FINETUNING.md).
+
 Use a labelled manifest with the following fields:
 
 | Field | Required | Notes |
@@ -110,3 +112,4 @@ The upstream model card reports 13.72% WER and 3.88% CER on 500 held-out Kenyan 
 - `/transcribe` accepts base64 16 kHz PCM and returns transcribed text.
 - Reproducible evaluator reports WER, CER, latency, and RTF.
 - Final benchmark artifacts are produced from a labelled Swahili manifest.
+- Data preparation and fine-tuning workflow is documented for future Swahili and additional African-language model contributions.

@@ -49,6 +49,15 @@ python -m modal run modal_sauti_asr_benchmark.py \
 
 Data preparation and fine-tuning procedures are documented in [DATA_PREP_AND_FINETUNING.md](DATA_PREP_AND_FINETUNING.md).
 
+Recommended established Swahili ASR benchmark coverage:
+
+| Benchmark | Why it matters | Current status |
+|---|---|---|
+| FLEURS `sw_ke` | Standard multilingual ASR benchmark used for cross-model comparison across 100+ languages | Covered in the Modal benchmark via FLEURS-derived held-out clips |
+| OpenSLR SLR25 / ALFFA Swahili | Established African-language ASR resource with Swahili speech and transcripts | Covered in the Modal benchmark via OpenSLR-derived held-out clips |
+| Mozilla Common Voice Swahili | Widely used crowd-sourced public ASR dataset for community comparability | Recommended next benchmark once an official Swahili test split is staged in Modal |
+| Domain-specific Swahili advisory clips | Measures programme relevance for health and agriculture use cases | Recommended next benchmark when labelled partner clips are available |
+
 Use a labelled manifest with the following fields:
 
 | Field | Required | Notes |

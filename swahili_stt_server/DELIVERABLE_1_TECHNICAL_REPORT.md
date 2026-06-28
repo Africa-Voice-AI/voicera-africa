@@ -22,6 +22,34 @@ This deliverable satisfies the required scope: a Swahili ASR plugin has been imp
 
 ---
 
+## Deliverable Mapping
+
+The following table maps the Deliverable 1 requirements to the implementation and evidence provided in this report.
+
+| Deliverable requirement | Evidence |
+|---|---|
+| Swahili ASR plugin integrated into the SDK | Section 5 |
+| SDK-compatible REST interface | Section 5.2 |
+| Benchmark evaluation against established benchmarks | Sections 7 and 8 |
+| Technical documentation for data preparation and fine-tuning | Section 6 and Appendix A |
+| Deployment workflow | Sections 5.5 and 7.3 |
+| Support for future model updates | Sections 6 and 12 |
+
+## Work Completed
+
+| Activity | Status |
+|---|---|
+| Plugin development | Completed |
+| SDK integration | Completed |
+| REST API implementation | Completed |
+| Docker deployment path | Completed |
+| Modal GPU benchmark workflow | Completed |
+| Benchmark evaluation | Completed |
+| Data preparation and fine-tuning documentation | Completed |
+| Deliverable technical report | Completed |
+
+---
+
 ## 1. Introduction
 
 Speech interfaces are important for expanding access to digital services in African contexts where users may prefer spoken interaction, have limited literacy, use mobile-first devices, or operate in low-connectivity settings. For Swahili-speaking communities, reliable ASR is a core building block for voice-based health, agriculture, public-service, and education applications.
@@ -32,7 +60,21 @@ This report ties together the engineering work completed for Deliverable 1. Deta
 
 ---
 
-## 2. Deliverable Objectives
+## 2. Scope
+
+This report covers the engineering implementation, SDK integration, benchmarking, deployment workflow, and technical documentation completed under Deliverable 1.
+
+The following are outside the completed Deliverable 1 scope and are identified as future work where relevant:
+
+- Large-scale retraining beyond the current `msingiai/sauti-asr` baseline.
+- Partner-domain evaluation on health and agriculture advisory data not yet labelled.
+- Production streaming ASR.
+- Additional African-language ASR plugins.
+- Final CINECA Leonardo benchmark execution once GPU access is available.
+
+---
+
+## 3. Deliverable Objectives
 
 The Deliverable 1 objectives were:
 
@@ -46,7 +88,7 @@ The Deliverable 1 objectives were:
 
 ---
 
-## 3. System Architecture
+## 4. System Architecture
 
 The ASR plugin fits into the Voice AI SDK as the Swahili implementation of the Msingi-compatible STT interface.
 
@@ -71,9 +113,9 @@ The same plugin contract supports:
 
 ---
 
-## 4. Implementation
+## 5. Implementation
 
-### 4.1 Plugin Implementation
+### 5.1 Plugin Implementation
 
 The Swahili ASR plugin is implemented in:
 
@@ -96,7 +138,7 @@ msingiai/sauti-asr
 
 The model is loaded using the Hugging Face speech sequence-to-sequence stack. GPU is used when available, with CPU fallback for development environments.
 
-### 4.2 Standardized SDK Interface
+### 5.2 Standardized SDK Interface
 
 The plugin preserves the SDK-compatible `/transcribe` request and response shape:
 
@@ -117,7 +159,7 @@ Response:
 
 This interface allows the SDK voice pipeline to treat Swahili ASR like any other speech-to-text provider.
 
-### 4.3 SDK Integration
+### 5.3 SDK Integration
 
 The SDK integration was completed through:
 
@@ -144,11 +186,11 @@ MSINGI_STT_URL=http://localhost:8001
 
 The legacy `INDIC_STT_SERVER_URL` remains supported as a fallback to avoid breaking older deployments.
 
-### 4.4 Concurrency Handling
+### 5.4 Concurrency Handling
 
 The model inference path is synchronous because PyTorch model generation is compute-bound. The FastAPI route runs inference through an executor so that the HTTP event loop is not blocked by model execution. This keeps the service compatible with concurrent request handling in the SDK voice pipeline.
 
-### 4.5 Deployment Options
+### 5.5 Deployment Options
 
 The plugin supports three deployment modes:
 
@@ -162,7 +204,7 @@ Docker Compose now defaults the STT service to the Swahili ASR plugin and the `m
 
 ---
 
-## 5. Data Preparation and Fine-Tuning
+## 6. Data Preparation and Fine-Tuning
 
 The data preparation and fine-tuning workflow is documented separately in:
 
@@ -195,7 +237,7 @@ The implementation preserves model versioning through the model ID. Candidate fi
 
 ---
 
-## 6. Evaluation Methodology
+## 7. Evaluation Methodology
 
 The ASR evaluation methodology is documented in:
 
@@ -203,7 +245,7 @@ The ASR evaluation methodology is documented in:
 swahili_stt_server/EVALUATION_REPORT.md
 ```
 
-### 6.1 Benchmark Data
+### 7.1 Benchmark Data
 
 The current benchmark uses a held-out test manifest located at:
 
@@ -223,7 +265,7 @@ FLEURS is a multilingual speech benchmark covering 102 languages and supporting 
 
 Mozilla Common Voice Swahili is also identified as a recommended benchmark for future evaluation once an official test split is staged in Modal. It was not included in the current full benchmark because the available Modal volume contained Common Voice validated data rather than a clean official benchmark split.
 
-### 6.2 Metrics
+### 7.2 Metrics
 
 The benchmark reports:
 
@@ -236,7 +278,7 @@ The benchmark reports:
 
 Metrics were computed using `jiwer`.
 
-### 6.3 Execution Environment
+### 7.3 Execution Environment
 
 The intended longer-term high-performance computing environment is CINECA Leonardo. During this implementation period, CINECA GPU execution was not used for the final benchmark run. Instead, benchmarking was performed using MsingiAI's Modal GPU infrastructure while preserving the same model, data, and evaluation logic.
 
@@ -251,9 +293,9 @@ The benchmark used:
 
 ---
 
-## 7. Experimental Results
+## 8. Experimental Results
 
-### 7.1 Overall Results
+### 8.1 Overall Results
 
 | Metric | Result |
 |---|---:|
@@ -266,7 +308,7 @@ The benchmark used:
 
 The RTF of 0.054 means inference ran substantially faster than real time on the Modal A10G benchmark environment. This is suitable for real-time or near-real-time voice application workflows, subject to networking and end-to-end pipeline overhead.
 
-### 7.2 Source-Level Results
+### 8.2 Source-Level Results
 
 | Source | Samples | Audio hours | WER | CER | Mean latency | Mean RTF |
 |---|---:|---:|---:|---:|---:|---:|
@@ -275,13 +317,13 @@ The RTF of 0.054 means inference ran substantially faster than real time on the 
 
 The FLEURS subset performed better than the OpenSLR subset, which is expected because the datasets differ in recording conditions, speech style, and transcript characteristics. The OpenSLR result remains useful because it provides an established African-language ASR benchmark source with more varied speech conditions.
 
-### 7.3 Comparison with Upstream Model Card
+### 8.3 Comparison with Upstream Model Card
 
 The `msingiai/sauti-asr` model card reports an upstream snapshot of 13.72% WER and 3.88% CER on 500 held-out Kenyan Swahili samples. The current benchmark is broader, covering 2,478 clips from FLEURS-derived and OpenSLR-derived sources. The full benchmark result of 15.65% WER and 4.88% CER is consistent with the expected effect of evaluating across a broader and more varied held-out split.
 
 ---
 
-## 8. Discussion
+## 9. Discussion
 
 ### Strengths
 
@@ -303,7 +345,7 @@ The `msingiai/sauti-asr` model card reports an upstream snapshot of 13.72% WER a
 
 ---
 
-## 9. Deliverable Outcomes
+## 10. Deliverable Outcomes
 
 The following outputs were produced for Deliverable 1:
 
@@ -323,7 +365,24 @@ The following outputs were produced for Deliverable 1:
 
 ---
 
-## 10. Future Work
+## 11. Project Resources
+
+The following resources support inspection, deployment, and reproducibility of the Deliverable 1 implementation:
+
+| Resource | Location |
+|---|---|
+| Voice AI SDK repository | `Africa-Voice-AI/voicera-africa` |
+| Pull request | `https://github.com/Africa-Voice-AI/voicera-africa/pull/1` |
+| Default ASR model | `https://huggingface.co/msingiai/sauti-asr` |
+| Plugin implementation | `swahili_stt_server/server.py` |
+| Benchmark runner | `modal_sauti_asr_benchmark.py` |
+| Evaluation report | `swahili_stt_server/EVALUATION_REPORT.md` |
+| Data preparation and fine-tuning guide | `swahili_stt_server/DATA_PREP_AND_FINETUNING.md` |
+| Generated benchmark artifacts | `output/modal_sauti_asr_full/` |
+
+---
+
+## 12. Future Work
 
 Recommended next steps:
 
@@ -338,11 +397,17 @@ Recommended next steps:
 
 ---
 
-## 11. Conclusion
+## 13. Conclusion
 
 Deliverable 1 has been successfully implemented and validated. The Swahili ASR plugin is integrated into the African Voice AI SDK through a standardized Msingi-compatible interface, uses the `msingiai/sauti-asr` model, supports multiple deployment modes, and has been evaluated using reproducible benchmarks on established Swahili ASR data sources.
 
 The benchmark results demonstrate practical transcription quality and fast GPU inference performance. The accompanying data preparation, fine-tuning, evaluation, and deployment documentation provides the technical foundation for future model improvements and additional African-language ASR contributions.
+
+---
+
+## Acknowledgements
+
+This work was completed as part of the UNDP Voice AI Pathways in Africa initiative. The author acknowledges the project team and the use of MsingiAI's Modal GPU infrastructure for benchmarking when CINECA GPU execution was unavailable during the implementation period.
 
 ---
 

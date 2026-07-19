@@ -27,6 +27,7 @@ import sys
 import time
 import warnings
 from pathlib import Path
+import requests
 
 warnings.filterwarnings("ignore", category=FutureWarning)
 warnings.filterwarnings("ignore", category=UserWarning)
@@ -134,16 +135,20 @@ def load_llm():
     return _llm_tokenizer, _llm_model
 
 
-def chat_llm(user_message: str, max_new_tokens: int = 200) -> dict:
-    """Generate a Swahili response using Swahili Gemma 1B.
+def chat_llm(user_message: str, max_new_tokens: int = 200, deepseek_api_key: str = None) -> dict:
+    """Generate a Swahili response using Swahili Gemma 1B or DeepSeek API.
 
     Args:
         user_message: The transcribed user speech (in Swahili)
         max_new_tokens: Maximum tokens to generate
+        deepseek_api_key: Optional API key to use DeepSeek API instead of local LLM
 
     Returns:
         dict with 'text', 'duration_s' keys
     """
+    if deepseek_api_key:
+        return _chat_deepseek(user_message, deepseek_api_key, max_new_tokens)
+
     import torch
 
     tokenizer, model = load_llm()
@@ -186,6 +191,41 @@ def chat_llm(user_message: str, max_new_tokens: int = 200) -> dict:
 
     return {"text": reply, "duration_s": elapsed}
 
+def _chat_deepseek(user_message: str, api_key: str, max_new_tokens: int) -> dict:
+    """Helper to call DeepSeek API."""
+    print(f"[LLM] Generating response using DeepSeek API for: '{user_message[:80]}'")
+    t0 = time.time()
+    
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json"
+    }
+    payload = {
+        "model": "deepseek-chat",
+        "messages": [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": user_message}
+        ],
+        "max_tokens": max_new_tokens,
+        "temperature": 0.7
+    }
+    
+    try:
+        response = requests.post(
+            "https://api.deepseek.com/chat/completions",
+            headers=headers,
+            json=payload,
+            timeout=30
+        )
+        response.raise_for_status()
+        reply = response.json()["choices"][0]["message"]["content"].strip()
+    except Exception as e:
+        print(f"[LLM] DeepSeek API Error: {e}")
+        reply = "Samahani, nina tatizo la mtandao. Tafadhali jaribu tena."
+        
+    elapsed = time.time() - t0
+    print(f"[LLM] DeepSeek Response ({elapsed:.1f}s): {reply[:200]}")
+    return {"text": reply, "duration_s": elapsed}
 
 # ─── TTS Component ────────────────────────────────────────────────────────
 
@@ -353,6 +393,7 @@ def run_pipeline(
     skip_tts: bool = False,
     tts_engine: str = "chatterbox",
     output_dir: str = None,
+    deepseek_api_key: str = None,
 ) -> dict:
     """Run the full voice pipeline.
 
@@ -364,6 +405,7 @@ def run_pipeline(
         skip_tts: If True, skip TTS synthesis
         tts_engine: 'chatterbox' or 'mms'
         output_dir: Directory for output files
+        deepseek_api_key: Optional API key for DeepSeek
 
     Returns:
         dict with results from each pipeline stage
@@ -408,10 +450,11 @@ def run_pipeline(
 
     # ── Stage 2: LLM ──
     print(f"\n{'='*60}")
-    print(f"STAGE 2: LLM ({LLM_MODEL_ID})")
+    llm_name = "DeepSeek API" if deepseek_api_key else LLM_MODEL_ID
+    print(f"STAGE 2: LLM ({llm_name})")
     print(f"{'='*60}")
 
-    llm_result = chat_llm(user_text)
+    llm_result = chat_llm(user_text, deepseek_api_key=deepseek_api_key)
     assistant_text = llm_result["text"]
     results["stages"]["llm"] = llm_result
 
@@ -510,6 +553,12 @@ Models:
         action="store_true",
         help="Generate a test audio file and exit",
     )
+    parser.add_argument(
+        "--deepseek-api-key",
+        type=str,
+        default=os.environ.get("DEEPSEEK_API_KEY"),
+        help="DeepSeek API Key (can also set DEEPSEEK_API_KEY env var)"
+    )
 
     args = parser.parse_args()
 
@@ -528,7 +577,8 @@ Models:
     print(f"\n{'#'*60}")
     print(f"# Swahili Voice Pipeline (fully local, CPU)")
     print(f"# ASR: {ASR_MODEL_ID}")
-    print(f"# LLM: {LLM_MODEL_ID}")
+    llm_label = "DeepSeek API" if args.deepseek_api_key else LLM_MODEL_ID
+    print(f"# LLM: {llm_label}")
     tts_label = "MMS-TTS-Swahili" if args.tts_engine == "mms" else "Chatterbox"
     print(f"# TTS: {tts_label if not args.skip_tts else 'DISABLED'}")
     print(f"{'#'*60}")
@@ -539,6 +589,7 @@ Models:
         skip_tts=args.skip_tts,
         tts_engine=args.tts_engine,
         output_dir=args.output_dir,
+        deepseek_api_key=args.deepseek_api_key,
     )
 
     return results

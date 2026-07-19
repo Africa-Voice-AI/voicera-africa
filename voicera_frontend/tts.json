@@ -795,10 +795,10 @@
         "models": {
           "msingi": {
             "available": true,
-            "model": "mms-tts-swh",
+            "model": "sauti_tts_v2",
             "voices": ["default"],
             "recommended_voices": ["default"],
-            "note": "Facebook MMS-TTS Swahili model"
+            "note": "MsingiAI Sauti TTS V2 Chatterbox LoRA model"
           }
         }
       }
@@ -1050,6 +1050,16 @@
             "controls": ["background_noise", "reverberation", "expressivity", "pitch", "speaking_rate", "voice_quality"]
           },
           "usage_note": "Voice is specified in the description caption, e.g., 'Rohit speaks with a high pitch and fast pace...'"
+        },
+        "sauti_tts_v2": {
+          "description": "MsingiAI Sauti TTS V2 Chatterbox LoRA adapter for Swahili synthesis",
+          "streaming": true,
+          "recommended": true,
+          "features": {
+            "controls": ["speaker", "description", "play_steps_in_s", "audio_prompt_path"],
+            "note": "Sauti TTS V2 uses a Chatterbox LoRA adapter and requires a short reference audio prompt for speaker conditioning"
+          },
+          "usage_note": "Use for Swahili agents with the local Msingi-compatible TTS server"
         }
       },
       "bhashini": {
@@ -1090,7 +1100,8 @@
         "Konkani": ["bhashini:bhashini indic parler", "msingi:indic-parler-tts"],
         "Maithili": ["bhashini:bhashini indic parler", "msingi:indic-parler-tts"],
         "Santali": ["bhashini:bhashini indic parler", "msingi:indic-parler-tts"],
-        "Sindhi": ["bhashini:bhashini indic parler", "msingi:indic-parler-tts"]
+        "Sindhi": ["bhashini:bhashini indic parler", "msingi:indic-parler-tts"],
+        "Swahili": ["msingi:sauti_tts_v2"]
       }
     }
   }

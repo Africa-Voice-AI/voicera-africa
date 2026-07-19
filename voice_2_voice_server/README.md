@@ -19,9 +19,9 @@ voice_2_voice_server/
 │   ├── config.yaml            # Server config (gitignored)
 │   └── config.example.yaml    # Example configuration
 ├── services/                  # Custom service implementations
-│   ├── msingi/               # Msingi AI Indic STT/TTS
+│   ├── msingi/               # Msingi-compatible STT/TTS adapters
 │   │   ├── stt.py             # IndicConformer WebSocket STT
-│   │   └── tts.py             # IndicParler WebSocket TTS
+│   │   └── tts.py             # Msingi-compatible REST TTS
 │   └── kenpath_llm/           # Kenpath LLM service
 │       └── llm.py
 ├── serializer/                # Audio frame serializers
@@ -159,7 +159,7 @@ Agent configs are JSON files in `agent_configs/`. Example:
 | Deepgram | `deepgram` | nova-3, nova-2, flux-general-en |
 | Google | `google` | chirp_3, chirp_2, telephony |
 | OpenAI | `openai` | whisper-1 |
-| Msingi | `indic-conformer-stt` | Indic languages |
+| Msingi | `indic-conformer-stt`, `sauti-asr` | Indic languages and Swahili |
 
 ### TTS (Text-to-Speech)
 | Provider | Name | Models |
@@ -168,7 +168,7 @@ Agent configs are JSON files in `agent_configs/`. Example:
 | Cartesia | `cartesia` | sonic-3, sonic-2, sonic-multilingual |
 | Google | `google` | Various voices |
 | OpenAI | `openai` | alloy, echo, fable, onyx, nova, shimmer |
-| Msingi | `indic-parler-tts` | Indic languages |
+| Msingi | `indic-parler-tts`, `sauti_tts_v2`, `mms-tts-swh` | Indic languages and Swahili |
 
 ## Architecture
 

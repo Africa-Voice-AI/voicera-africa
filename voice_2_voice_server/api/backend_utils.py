@@ -1,14 +1,12 @@
 """Backend API utility functions for voice bot integration."""
 
 import os
-import time
 import traceback
 from datetime import datetime
 from typing import Optional, Dict, Any
 
 from loguru import logger
 import requests
-from storage.minio_client import MinIOStorage
 
 
 # ============================================================================
@@ -376,83 +374,3 @@ async def fetch_agent_by_phone_number(phone_number: str) -> Optional[Dict[str, A
         return None
 
 
-async def submit_call_recording(
-    call_sid: str,
-    agent_type: str,
-    agent_config: dict,
-    storage: MinIOStorage,
-    call_start_time: float,
-    start_time_utc: str
-) -> None:
-    """
-    Submit call recording data to the backend API after a call ends.
-    
-    This function:
-    1. Reads the transcript from MinIO
-    2. Sends call recording data to backend API
-    3. Updates meeting end_time_utc in backend
-    
-    Args:
-        call_sid: Call identifier (same as meeting_id)
-        agent_type: Type of agent used for the call
-        agent_config: Agent configuration dictionary
-        storage: MinIOStorage instance for accessing stored files
-        call_start_time: Monotonic time when call started
-        start_time_utc: ISO format UTC timestamp when call started
-    """
-    backend_url = _get_backend_url()
-    headers = _get_api_headers()
-    
-    try:
-        call_end_time = time.monotonic()
-        call_duration = call_end_time - call_start_time
-        end_time_utc = datetime.utcnow().isoformat()
-        
-        # Build MinIO object URLs
-        recording_url = f"minio://recordings/{call_sid}.wav"
-        transcript_url = f"minio://transcripts/{call_sid}.txt"
-        
-        # Read transcript content from MinIO
-        transcript_content = None
-        try:
-            response = await storage.get_object("transcripts", f"{call_sid}.txt")
-            transcript_content = response.read().decode("utf-8")
-            response.close()
-            response.release_conn()
-        except Exception as e:
-            logger.warning(f"⚠️ Could not read transcript: {e}")
-        
-        # 1. Send call recording data to backend API
-        api_endpoint = f"{backend_url}/api/v1/call-recordings"
-        payload = {
-            "call_sid": call_sid,
-            "recording_url": recording_url,
-            "transcript_url": transcript_url,
-            "transcript_content": transcript_content,
-            "agent_type": agent_type,
-            "call_duration": call_duration,
-            "start_time_utc": start_time_utc,
-            "end_time_utc": end_time_utc,
-        }
-        
-        # Add org_id if available in agent config
-        if "org_id" in agent_config:
-            payload["org_id"] = agent_config["org_id"]
-        
-        try:
-            logger.info(f"📤 Sending call recording data to backend: {call_sid}")
-            response = requests.post(api_endpoint, json=payload, headers=headers, timeout=10)
-            response.raise_for_status()
-            logger.info(f"✅ Call recording data saved successfully: {call_sid}")
-        except requests.exceptions.RequestException as e:
-            logger.error(f"❌ Failed to send call recording data: {e}")
-        except Exception as e:
-            logger.error(f"❌ Error processing call recording data: {e}")
-            logger.debug(traceback.format_exc())
-        
-        # 2. Update meeting end_time_utc
-        await update_meeting_end_time(call_sid, end_time_utc)
-        
-    except Exception as e:
-        logger.error(f"❌ Error in submit_call_recording: {e}")
-        logger.debug(traceback.format_exc())

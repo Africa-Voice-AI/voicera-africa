@@ -5,6 +5,8 @@ files/
 local_files/
 
 # Local environment and runtime artifacts
+venv/
+modal_downloads/
 .env
 .env.*
 !.env.example

@@ -15,22 +15,25 @@ from pipecat.frames.frames import (
 )
 from pipecat.services.tts_service import TTSService
 
-class IndicParlerRESTTTSService(TTSService):
+
+class MsingiRESTTTSService(TTSService):
 
     def __init__(
         self,
         *,
-        speaker: str = "Divya",
+        speaker: str = "default",
         description: str = "A clear, natural voice with good audio quality.",
-        sample_rate: int = 44100,
+        sample_rate: int = 16000,
         play_steps_in_s: float = 0.15,
         **kwargs,
     ):
         super().__init__(sample_rate=sample_rate, **kwargs)
 
-        server_url = os.getenv("INDIC_TTS_SERVER_URL")
+        server_url = os.getenv("MSINGI_TTS_URL") or os.getenv("INDIC_TTS_SERVER_URL")
         if not server_url:
-            raise ValueError("INDIC_TTS_SERVER_URL environment variable not set")
+            raise ValueError(
+                "MSINGI_TTS_URL or INDIC_TTS_SERVER_URL environment variable not set"
+            )
 
         self._server_url = f"{server_url.rstrip('/')}/tts/stream"
         self._speaker = speaker
@@ -39,7 +42,7 @@ class IndicParlerRESTTTSService(TTSService):
         self._session = None
         
     async def start(self, frame: Frame):
-        logger.info("Starting IndicParler TTS service")
+        logger.info("Starting Msingi REST TTS service")
         # Optimization: Use TCPConnector with keepalive to ensure connection reuse
         # limit=0 means no limit on concurrent connections
         # ttl_dns_cache=300 caches DNS lookups for 5 minutes
@@ -49,7 +52,7 @@ class IndicParlerRESTTTSService(TTSService):
         await super().start(frame)
 
     async def stop(self, frame: Frame):
-        logger.info("Stopping IndicParler TTS service")
+        logger.info("Stopping Msingi REST TTS service")
         if self._session:
             await self._session.close()
             self._session = None
@@ -88,6 +91,7 @@ class IndicParlerRESTTTSService(TTSService):
 
                 buffer = ""
                 counter = 0
+                stream_done = False
                 async for chunk in response.content.iter_any():
                     if not chunk:
                         continue
@@ -109,17 +113,22 @@ class IndicParlerRESTTTSService(TTSService):
                             return
 
                         if data.get("done"):
+                            stream_done = True
                             break
 
                         if "audio" in data:
                             audio_bytes = base64.b64decode(data["audio"])
-                            logger.info(f"{counter} Audio chunk sent to Telephony: {len(audio_bytes)} bytes")
+                            logger.debug(
+                                f"{counter} audio chunk sent to telephony: {len(audio_bytes)} bytes"
+                            )
                             yield TTSAudioRawFrame(
                                 audio=audio_bytes,
                                 sample_rate=data.get("sample_rate", self.sample_rate),
                                 num_channels=1,
                             )
                             counter += 1
+                    if stream_done:
+                        break
 
             yield TTSStoppedFrame()
 
@@ -132,3 +141,7 @@ class IndicParlerRESTTTSService(TTSService):
         finally:
             if should_close and session:
                 await session.close()
+
+
+# Backward-compatible alias for existing imports and agent configurations.
+IndicParlerRESTTTSService = MsingiRESTTTSService

@@ -25,7 +25,7 @@ from pipecat.processors.aggregators.llm_response import LLMUserAggregatorParams
 
 # Local services
 from services.kenpath_llm.llm import KenpathLLM
-from services.msingi.tts import IndicParlerRESTTTSService
+from services.msingi.tts import MsingiRESTTTSService
 from services.msingi.stt import IndicConformerRESTSTTService
 from services.bhashini.stt import BhashiniSTTService
 from services.bhashini.tts import BhashiniTTSService
@@ -505,16 +505,23 @@ def create_tts_service(
     
     elif provider == "Msingi":
         model = args.get("model") or tts_config.get("model")
-        if model == "indic-parler-tts":
+        if model in ["indic-parler-tts", "mms-tts-swh", "sauti-tts", "sauti_tts_v2"]:
             speaker = tts_config.get("speaker") or args.get("speaker")
             description = tts_config.get("description") or args.get("description")
-            return IndicParlerRESTTTSService(
+            output_sample_rate = 24000 if model == "sauti_tts_v2" else sample_rate
+            if model == "mms-tts-swh":
+                output_sample_rate = 16000
+            return MsingiRESTTTSService(
                 speaker=speaker,
                 description=description,
-                sample_rate=sample_rate
+                sample_rate=output_sample_rate,
+                play_steps_in_s=args.get("play_steps_in_s", 0.15),
             )
         else:
-            raise ServiceCreationError(f"Unknown Msingi TTS model: {model}. Expected 'indic-parler-tts'")
+            raise ServiceCreationError(
+                f"Unknown Msingi TTS model: {model}. Expected 'indic-parler-tts', "
+                "'mms-tts-swh', 'sauti-tts', or 'sauti_tts_v2'"
+            )
     
     elif provider == "Bhashini":
         speaker = tts_config.get("speaker") or args.get("speaker")

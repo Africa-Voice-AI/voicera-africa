@@ -1,0 +1,13 @@
+id,dialect,use_case,text
+sw_ke_001,Kenyan,general,Habari yako leo? Karibu kwenye huduma ya sauti ya Voicera.
+sw_ke_002,Kenyan,health_advisory,Tafadhali kunywa maji safi na utafute ushauri wa daktari kama homa itaendelea.
+sw_ke_003,Kenyan,agricultural_advisory,Mkulima anaweza kupanga matumizi ya trekta mapema ili kupunguza gharama za msimu.
+sw_tz_001,Tanzanian,general,Karibu sana. Tunaweza kukusaidia kupata taarifa kwa Kiswahili sanifu.
+sw_tz_002,Tanzanian,health_advisory,Dawa itumike kulingana na maelekezo ya mhudumu wa afya.
+sw_tz_003,Tanzanian,agricultural_advisory,Mvua ikichelewa, ni vyema kuchagua mbegu zinazostahimili ukame.
+sw_coast_001,Coastal,general,Shikamoo. Leo tutazungumza kuhusu huduma zinazopatikana kwa jamii.
+sw_coast_002,Coastal,health_advisory,Mgonjwa akipata maumivu makali ya kifua, apelekwe kituo cha afya haraka.
+sw_coast_003,Coastal,agricultural_advisory,Udongo ukipimwa vizuri, mkulima anaweza kujua aina sahihi ya mbolea.
+sw_formal_001,Standard,public_service,Taarifa hii imetolewa ili kusaidia wananchi kupata huduma kwa wakati.
+sw_formal_002,Standard,finance,Hakikisha umethibitisha ujumbe wa malipo kabla ya kutuma pesa.
+sw_codeswitch_001,Urban,code_switching,Nimepata ujumbe wako kwenye simu na nitakutumia update baadaye.

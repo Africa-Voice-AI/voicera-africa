@@ -2,13 +2,10 @@
 # VoicERA Voice Pipeline - Docker Compose (Msingi AI + Crane AI)
 #
 # Runs STT + TTS + LLM as standalone microservices.
-# Default: Swahili ASR plugin + Msingi AI sauti-tts + Crane AI swahili-gemma-1b
+# Default: Swahili ASR plugin + MsingiAI Sauti TTS V2 plugin + Crane AI swahili-gemma-1b
 #
 # Usage:
 #   docker compose -f docker-compose.voice.yml up
-#
-# For legacy (MMS/Whisper) models:
-#   STT_MODE=whisper TTS_MODE=mms docker compose -f docker-compose.voice.yml up
 #
 # Environment variables:
 #   STT_MODEL  - HuggingFace STT model (default: msingiai/sauti-asr)
@@ -30,6 +27,8 @@ services:
     working_dir: /app
     environment:
       - TRANSFORMERS_CACHE=/root/.cache/huggingface
+      - SAUTI_TTS_MODEL_ID=msingiai/sauti_tts_v2
+      - SAUTI_TTS_REF_AUDIO=/data/tts_reference/reference.wav
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
@@ -40,22 +39,19 @@ services:
 
   tts:
     build:
-      context: ./msingi_tts_server
-      dockerfile: ../deploy/Dockerfile
+      context: ./swahili_tts_server
+      dockerfile: Dockerfile
     container_name: voicera_tts
     command: python server.py
     ports:
       - "8002:8002"
     volumes:
       - hf_cache:/root/.cache/huggingface
-      - ./msingi_tts_server:/app
-      - ./ckpts:/app/ckpts
-      - ./ref_audio:/app/ref_audio
+      - ./swahili_tts_server:/app
+      - ./ref_audio:/data/tts_reference
     working_dir: /app
     environment:
       - TRANSFORMERS_CACHE=/root/.cache/huggingface
-      - SAUTI_TTS_CKPT=/app/ckpts/sauti_tts
-      - SAUTI_TTS_REF_AUDIO=/app/ref_audio/default.wav
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8002/health')"]

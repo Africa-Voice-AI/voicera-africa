@@ -42,7 +42,7 @@ A complete voice AI building block with telephony integration, featuring real-ti
 | `mongodb` | 27017 | Primary database |
 | `minio` | 9000/9001 | Object storage for recordings & transcripts |
 | `swahili_stt_server` | 8001 | Swahili ASR plugin for the Msingi-compatible STT interface |
-| `msingi_tts_server` | 8002 | Local Indic TTS (optional) |
+| `swahili_tts_server` | 8002 | Swahili TTS plugin for the Msingi-compatible TTS interface |
 
 ---
 
@@ -76,9 +76,9 @@ cp voicera_frontend/.env.example voicera_frontend/.env.local
 # Voice Server
 cp voice_2_voice_server/.env.example voice_2_voice_server/.env
 
-# Msingi servers (optional)
-cp msingi_stt_server/.env.example msingi_stt_server/.env
-cp msingi_tts_server/.env.example msingi_tts_server/.env
+# Msingi-compatible voice plugins (optional)
+cp swahili_stt_server/.env.example swahili_stt_server/.env
+cp swahili_tts_server/.env.example swahili_tts_server/.env
 ```
 
 See [Environment Configuration](#environment-configuration) below for detailed variable descriptions.
@@ -224,7 +224,7 @@ HF_TOKEN=your-huggingface-token
 PORT=8001
 ```
 
-### Msingi TTS Server (`msingi_tts_server/.env`)
+### Swahili TTS Plugin (`swahili_tts_server/.env`)
 
 ```bash
 # HuggingFace Token (if model is gated)
@@ -261,17 +261,17 @@ PORT=8002
    python main.py
    ```
 
-4. **Start Msingi servers (optional, requires GPU):**
+4. **Start Msingi-compatible voice plugins (optional):**
    ```bash
    # STT Server
-   cd msingi_stt_server
+   cd swahili_stt_server
    python -m venv venv
    source venv/bin/activate
    pip install -r requirements.txt
    python server.py --port 8001
 
-   # TTS Server (in another terminal)
-   cd msingi_tts_server
+   # Swahili TTS Plugin (in another terminal)
+   cd swahili_tts_server
    python -m venv venv
    source venv/bin/activate
    pip install -r requirements.txt

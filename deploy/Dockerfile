@@ -9,10 +9,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN pip install --no-cache-dir \
     torch --index-url https://download.pytorch.org/whl/cpu
 RUN pip install --no-cache-dir \
-    transformers fastapi uvicorn soundfile librosa numpy
+    transformers fastapi uvicorn soundfile librosa numpy vllm loguru
 
 # Copy server scripts
-COPY stt_server.py tts_server.py llm_server.py /app/
+COPY *.py /app/
 WORKDIR /app
 
 # Default: health check on common port

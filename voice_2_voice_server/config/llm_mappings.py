@@ -1,15 +1,15 @@
 # LLM Configuration Mappings
 # Default models for each LLM provider
 
+# Keys must be lowercase: get_llm_model() lowercases the provider before lookup
 LLM_DEFAULT_MODELS = {
-    "OpenAI": "gpt-4o",
-    "Kenpath": None,  # Kenpath doesn't need a model parameter
+    "openai": "gpt-4o",
+    "kenpath": None,  # Kenpath doesn't need a model parameter
     "anthropic": "claude-sonnet-4-5-20250929",
-    "Grok": "grok-3-beta",
     "grok": "grok-3-beta",
-    "AzureFoundry": "gpt-4o-mini",  # Azure AI Foundry OpenAI-compatible endpoint
-    "SoT": "CraneAILabs/swahili-gemma-1b",  # SoT Swahili Gemma (local)
-    "sot": "CraneAILabs/swahili-gemma-1b",
+    "azurefoundry": "gpt-4o-mini",  # Azure AI Foundry OpenAI-compatible endpoint
+    "sot": "CraneAILabs/swahili-gemma-1b",  # SoT Swahili Gemma (local)
+    "deepseek": "deepseek-chat",
 }
 
 

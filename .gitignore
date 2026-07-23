@@ -24,3 +24,5 @@ out/
 build/
 # Claude Code local config
 .claude/
+voice_2_voice_server/at_harness.py
+voice_2_voice_server/storage/at_audio/

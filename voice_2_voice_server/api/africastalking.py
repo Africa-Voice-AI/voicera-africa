@@ -147,44 +147,21 @@ def _llm_reply(agent_config: dict, history: list, transcript: str) -> str:
 
 
 def _synthesize_to_file(agent_config: dict, text: str) -> Optional[str]:
-    """TTS via the Msingi /tts/stream interface; returns served file name."""
-    import wave
-
+    """TTS via the Msingi /tts interface (full WAV); returns served file name."""
     tts_url = (os.getenv("MSINGI_TTS_URL") or "").rstrip("/")
     tts_config = agent_config.get("tts_model") or {}
     payload = {
         "text": text,
         "speaker": tts_config.get("speaker") or "default",
         "description": tts_config.get("description") or "A clear, natural Swahili voice.",
-        "play_steps_in_s": 0.5,
     }
-    response = requests.post(f"{tts_url}/tts/stream", json=payload, timeout=600, stream=True)
+    response = requests.post(f"{tts_url}/tts", json=payload, timeout=600)
     response.raise_for_status()
-
-    pcm = b""
-    sample_rate = 24000
-    for line in response.iter_lines():
-        if not line:
-            continue
-        try:
-            chunk = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if chunk.get("done"):
-            break
-        if "audio" in chunk:
-            pcm += base64.b64decode(chunk["audio"])
-            sample_rate = chunk.get("sample_rate", sample_rate)
-
-    if not pcm:
+    if not response.content:
         return None
 
     name = f"{uuid.uuid4().hex}.wav"
-    with wave.open(str(AUDIO_DIR / name), "wb") as writer:
-        writer.setnchannels(1)
-        writer.setsampwidth(2)
-        writer.setframerate(sample_rate)
-        writer.writeframes(pcm)
+    (AUDIO_DIR / name).write_bytes(response.content)
     return name
 
 

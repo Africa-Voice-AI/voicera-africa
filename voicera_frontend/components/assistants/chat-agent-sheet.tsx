@@ -11,7 +11,17 @@ import {
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import type { Agent } from "@/lib/api"
-import { Bot, Send, Mic, Square, Loader2, Volume2, User, Zap } from "lucide-react"
+import {
+  Bot,
+  Send,
+  Mic,
+  Loader2,
+  Volume2,
+  User,
+  Zap,
+  PhoneOff,
+  AudioLines,
+} from "lucide-react"
 
 interface ChatAgentSheetProps {
   open: boolean
@@ -34,16 +44,53 @@ interface AgentMeta {
   llm_configured?: boolean
 }
 
-// Downsample a Float32 buffer to 16 kHz PCM16 for the Sauti ASR.
-function toPcm16k(buffer: Float32Array, inputRate: number): ArrayBuffer {
-  const ratio = inputRate / 16000
-  const outLen = Math.floor(buffer.length / ratio)
-  const out = new Int16Array(outLen)
-  for (let i = 0; i < outLen; i++) {
-    const s = buffer[Math.floor(i * ratio)] || 0
-    out[i] = Math.max(-1, Math.min(1, s)) * 0x7fff
+type VoiceState = "off" | "listening" | "capturing" | "processing" | "speaking"
+
+// --- Voice activity detection tuning (hands-free turn taking) ---
+const VAD_START_RMS = 0.02 // speech begins above this
+const VAD_END_RMS = 0.012 // below this counts as silence
+const VAD_START_MS = 180 // sustained speech to open an utterance
+const VAD_END_MS = 850 // silence that closes an utterance
+const MIN_VOICED_MS = 350 // discard blips shorter than this
+const PRE_ROLL_CHUNKS = 8 // ~0.7s of audio kept before speech onset
+
+function buildWavBlob(chunks: Float32Array[], sampleRate: number): Blob {
+  const total = chunks.reduce((n, c) => n + c.length, 0)
+  const buffer = new ArrayBuffer(44 + total * 2)
+  const view = new DataView(buffer)
+  const w = (off: number, s: string) => {
+    for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i))
   }
-  return out.buffer
+  w(0, "RIFF")
+  view.setUint32(4, 36 + total * 2, true)
+  w(8, "WAVE")
+  w(12, "fmt ")
+  view.setUint32(16, 16, true)
+  view.setUint16(20, 1, true)
+  view.setUint16(22, 1, true)
+  view.setUint32(24, sampleRate, true)
+  view.setUint32(28, sampleRate * 2, true)
+  view.setUint16(32, 2, true)
+  view.setUint16(34, 16, true)
+  w(36, "data")
+  view.setUint32(40, total * 2, true)
+  let off = 44
+  for (const c of chunks) {
+    for (let i = 0; i < c.length; i++) {
+      const s = Math.max(-1, Math.min(1, c[i]))
+      view.setInt16(off, s < 0 ? s * 0x8000 : s * 0x7fff, true)
+      off += 2
+    }
+  }
+  return new Blob([buffer], { type: "audio/wav" })
+}
+
+async function blobToB64(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer())
+  let bin = ""
+  for (let i = 0; i < bytes.length; i += 0x8000)
+    bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(bin)
 }
 
 export function ChatAgentSheet({
@@ -55,25 +102,41 @@ export function ChatAgentSheet({
   const [messages, setMessages] = useState<Msg[]>([])
   const [input, setInput] = useState("")
   const [busy, setBusy] = useState(false)
-  const [recording, setRecording] = useState(false)
   const [meta, setMeta] = useState<AgentMeta | null>(null)
   const [status, setStatus] = useState("")
+  const [voiceState, setVoiceState] = useState<VoiceState>("off")
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const audioCtxRef = useRef<AudioContext | null>(null)
   const procRef = useRef<ScriptProcessorNode | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
-  const chunksRef = useRef<Float32Array[]>([])
   const playerRef = useRef<HTMLAudioElement | null>(null)
+
+  // VAD machine state lives in refs: the audio callback fires ~12x/sec
+  const modeRef = useRef<VoiceState>("off")
+  const ringRef = useRef<Float32Array[]>([])
+  const utterRef = useRef<Float32Array[]>([])
+  const speechMsRef = useRef(0)
+  const silenceMsRef = useRef(0)
+  const voicedMsRef = useRef(0)
+  const messagesRef = useRef<Msg[]>([])
+  messagesRef.current = messages
 
   const agentId = agent?.agent_id
 
-  // Load greeting when the sheet opens for an agent
+  function setMode(m: VoiceState) {
+    modeRef.current = m
+    setVoiceState(m)
+  }
+
+  // Open: load agent meta + greeting, and pre-warm the speech GPUs so the
+  // first spoken turn doesn't pay a cold start.
   useEffect(() => {
     if (!open || !agentId) return
     setMessages([])
     setInput("")
     setStatus("")
+    fetch(`/api/web-agent/warmup`, { method: "POST" }).catch(() => {})
     fetch(`/api/web-agent/${encodeURIComponent(agentId)}`)
       .then((r) => r.json())
       .then((m: AgentMeta) => {
@@ -87,32 +150,28 @@ export function ChatAgentSheet({
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" })
-  }, [messages])
+  }, [messages, voiceState])
 
   useEffect(() => {
-    if (!open) {
-      stopRecording(true)
-      playerRef.current?.pause()
-    }
+    if (!open) endConversation()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
   const historyPayload = () =>
-    messages
+    messagesRef.current
       .filter((m) => m.content)
       .map((m) => ({ role: m.role, content: m.content }))
       .slice(-12)
 
+  // ---------- text chat (works with or without voice mode) ----------
   async function sendText() {
     const text = input.trim()
     if (!text || busy || !agentId) return
     setInput("")
     setMessages((m) => [...m, { role: "user", content: text }])
     setBusy(true)
-    setStatus("Inafikiria… / thinking")
+    setStatus("Inafikiria…")
     try {
-      // speak:false so the text reply is never blocked by TTS (or a GPU cold
-      // start); the voice is fetched in the background and plays when ready.
       const res = await fetch(`/api/web-agent/${encodeURIComponent(agentId)}/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -133,10 +192,11 @@ export function ChatAgentSheet({
     }
   }
 
-  function playReply(b64: string) {
+  function playReply(b64: string, onDone?: () => void) {
     const audio = new Audio(`data:audio/wav;base64,${b64}`)
     playerRef.current = audio
-    audio.play().catch(() => {})
+    audio.onended = () => onDone?.()
+    audio.play().catch(() => onDone?.())
   }
 
   function speakInBackground(text: string) {
@@ -148,94 +208,161 @@ export function ChatAgentSheet({
     })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
-        if (d?.audio_b64) playReply(d.audio_b64)
+        if (!d?.audio_b64) return
+        if (modeRef.current === "off") {
+          playReply(d.audio_b64)
+        } else {
+          setMode("speaking")
+          setStatus("")
+          playReply(d.audio_b64, () => {
+            if (modeRef.current === "speaking") {
+              setMode("listening")
+              setStatus("Nakusikiliza…")
+            }
+          })
+        }
       })
       .catch(() => {})
   }
 
-  async function startRecording() {
-    if (busy || recording || !agentId) return
+  // ---------- hands-free conversation ----------
+  async function startConversation() {
+    if (modeRef.current !== "off" || !agentId) return
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      })
       streamRef.current = stream
       const ctx = new AudioContext()
       audioCtxRef.current = ctx
       const source = ctx.createMediaStreamSource(stream)
       const proc = ctx.createScriptProcessor(4096, 1, 1)
       procRef.current = proc
-      chunksRef.current = []
+      ringRef.current = []
+      speechMsRef.current = 0
+      silenceMsRef.current = 0
+      voicedMsRef.current = 0
+
+      const chunkMs = (4096 / ctx.sampleRate) * 1000
+
       proc.onaudioprocess = (e) => {
-        chunksRef.current.push(new Float32Array(e.inputBuffer.getChannelData(0)))
+        const mode = modeRef.current
+        if (mode === "off" || mode === "processing") return
+        const data = new Float32Array(e.inputBuffer.getChannelData(0))
+        let sum = 0
+        for (let i = 0; i < data.length; i++) sum += data[i] * data[i]
+        const rms = Math.sqrt(sum / data.length)
+
+        ringRef.current.push(data)
+        if (ringRef.current.length > PRE_ROLL_CHUNKS) ringRef.current.shift()
+
+        if (mode === "listening" || mode === "speaking") {
+          if (rms > VAD_START_RMS) speechMsRef.current += chunkMs
+          else speechMsRef.current = 0
+          if (speechMsRef.current >= VAD_START_MS) {
+            // Barge-in: the user talks over the agent - stop its voice
+            if (mode === "speaking") playerRef.current?.pause()
+            utterRef.current = [...ringRef.current]
+            voicedMsRef.current = speechMsRef.current
+            silenceMsRef.current = 0
+            speechMsRef.current = 0
+            setMode("capturing")
+            setStatus("Ongea…")
+          }
+        } else if (mode === "capturing") {
+          utterRef.current.push(data)
+          if (rms > VAD_END_RMS) {
+            silenceMsRef.current = 0
+            voicedMsRef.current += chunkMs
+          } else {
+            silenceMsRef.current += chunkMs
+          }
+          if (silenceMsRef.current >= VAD_END_MS) {
+            const voiced = voicedMsRef.current
+            const chunks = utterRef.current
+            utterRef.current = []
+            if (voiced >= MIN_VOICED_MS) {
+              setMode("processing")
+              void sendUtterance(chunks, ctx.sampleRate)
+            } else {
+              setMode("listening")
+              setStatus("Nakusikiliza…")
+            }
+          }
+        }
       }
+
       source.connect(proc)
-      proc.connect(ctx.destination)
-      setRecording(true)
-      setStatus("Inasikiliza… ongea / listening")
+      proc.connect(ctx.destination) // keeps the processor alive; outputs silence
+      setMode("listening")
+      setStatus("Nakusikiliza… ongea tu, kama simu / just speak, like a phone call")
     } catch {
       setStatus("Ruhusu matumizi ya kipaza sauti / allow microphone access")
     }
   }
 
-  async function stopRecording(discard = false) {
-    if (!recording && !procRef.current) return
-    const ctx = audioCtxRef.current
-    const inputRate = ctx?.sampleRate || 48000
+  function endConversation() {
+    setMode("off")
+    playerRef.current?.pause()
     procRef.current?.disconnect()
-    streamRef.current?.getTracks().forEach((t) => t.stop())
-    await ctx?.close().catch(() => {})
     procRef.current = null
-    audioCtxRef.current = null
+    streamRef.current?.getTracks().forEach((t) => t.stop())
     streamRef.current = null
-    setRecording(false)
-    if (discard || !agentId) return
+    audioCtxRef.current?.close().catch(() => {})
+    audioCtxRef.current = null
+    setStatus("")
+  }
 
-    const total = chunksRef.current.reduce((n, c) => n + c.length, 0)
-    if (total < inputRate * 0.3) {
-      setStatus("")
-      return
-    }
-    const merged = new Float32Array(total)
-    let off = 0
-    for (const c of chunksRef.current) {
-      merged.set(c, off)
-      off += c.length
-    }
-    const pcm = toPcm16k(merged, inputRate)
-    const bytes = new Uint8Array(pcm)
-    let bin = ""
-    for (let i = 0; i < bytes.length; i += 0x8000)
-      bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
-    const audio_b64 = btoa(bin)
-
-    setBusy(true)
-    setStatus("Inasindika sauti… / processing")
+  async function sendUtterance(chunks: Float32Array[], sampleRate: number) {
+    if (!agentId) return
+    setStatus("Inasikia…")
     try {
+      const audio_b64 = await blobToB64(buildWavBlob(chunks, sampleRate))
       const res = await fetch(`/api/web-agent/${encodeURIComponent(agentId)}/converse`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ audio_b64, history: historyPayload() }),
+        body: JSON.stringify({
+          audio_b64,
+          mime_type: "audio/wav",
+          history: historyPayload(),
+          speak: false, // text first; the voice streams in via /speak
+        }),
       })
       const d = await res.json()
       if (!res.ok) throw new Error(d.detail || d.error || `HTTP ${res.status}`)
       if (d.transcript) setMessages((m) => [...m, { role: "user", content: d.transcript }])
-      if (d.reply)
+      if (d.reply) {
         setMessages((m) => [
           ...m,
           { role: "assistant", content: d.reply, timings: d.timings, echo: !d.llm_used },
         ])
-      if (d.audio_b64) playReply(d.audio_b64)
-      setStatus(d.transcript ? "" : d.error || "Sikukusikia / didn't catch that")
+        speakInBackground(d.reply)
+        setStatus("Inajibu…")
+      } else {
+        setStatus(d.error || "Sikukusikia, jaribu tena")
+      }
     } catch (err) {
       setStatus(err instanceof Error ? err.message : "Error")
     } finally {
-      setBusy(false)
+      if (modeRef.current === "processing") {
+        setMode("listening")
+      }
     }
   }
 
+  const orbClass =
+    voiceState === "capturing"
+      ? "bg-red-500 shadow-red-300 scale-110"
+      : voiceState === "processing"
+        ? "bg-amber-500 shadow-amber-300"
+        : voiceState === "speaking"
+          ? "bg-blue-500 shadow-blue-300"
+          : "bg-emerald-500 shadow-emerald-300"
+
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="w-full sm:max-w-xl p-0 flex flex-col">
-        <SheetHeader className="space-y-3 p-6 border-b">
+      <SheetContent side="right" className="w-full sm:max-w-xl p-0 flex flex-col h-full">
+        <SheetHeader className="space-y-3 p-4 sm:p-6 border-b shrink-0">
           <div className="flex items-center gap-3">
             <div className="h-10 w-10 rounded-xl bg-emerald-100 flex items-center justify-center">
               <Bot className="h-5 w-5 text-emerald-600" />
@@ -245,7 +372,7 @@ export function ChatAgentSheet({
                 {agent ? getAgentDisplayName(agent) : "Agent"}
               </SheetTitle>
               <SheetDescription className="text-left">
-                Chat or talk with this agent · {meta?.language || "Swahili"}
+                Mazungumzo ya sauti au maandishi · {meta?.language || "Swahili"}
                 {meta && !meta.llm_configured && (
                   <span className="ml-2 text-amber-600">· echo mode (no LLM key)</span>
                 )}
@@ -255,10 +382,10 @@ export function ChatAgentSheet({
         </SheetHeader>
 
         {/* Conversation */}
-        <div ref={scrollRef} className="flex-1 overflow-y-auto px-6 py-4 space-y-3">
+        <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-3">
           {messages.length === 0 && (
             <p className="text-sm text-slate-400 text-center mt-10">
-              Anza mazungumzo — andika ujumbe au bonyeza kipaza sauti.
+              Anza mazungumzo — bonyeza kitufe cha sauti au andika ujumbe.
             </p>
           )}
           {messages.map((m, i) => (
@@ -272,7 +399,7 @@ export function ChatAgentSheet({
                 </div>
               )}
               <div
-                className={`max-w-[80%] rounded-2xl px-4 py-2 text-sm leading-relaxed ${
+                className={`max-w-[85%] rounded-2xl px-4 py-2 text-[15px] leading-relaxed ${
                   m.role === "user"
                     ? "bg-slate-900 text-white rounded-br-md"
                     : "bg-slate-100 text-slate-800 rounded-bl-md"
@@ -311,51 +438,86 @@ export function ChatAgentSheet({
         </div>
 
         {/* Composer */}
-        <div className="border-t p-4">
-          {status && <p className="text-xs text-slate-500 mb-2 px-1">{status}</p>}
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              onClick={() => (recording ? stopRecording() : startRecording())}
-              disabled={busy && !recording}
-              variant="outline"
-              size="icon"
-              className={`h-11 w-11 rounded-xl shrink-0 ${
-                recording ? "bg-red-50 border-red-300 text-red-600" : ""
-              }`}
-              title={recording ? "Stop and send" : "Hold-free voice: tap to talk, tap to send"}
-            >
-              {busy && !recording ? (
-                <Loader2 className="h-5 w-5 animate-spin" />
-              ) : recording ? (
-                <Square className="h-4 w-4 fill-current" />
-              ) : (
-                <Mic className="h-5 w-5" />
-              )}
-            </Button>
-            <Input
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault()
-                  sendText()
-                }
-              }}
-              placeholder="Andika ujumbe… / type a message"
-              disabled={busy || recording}
-              className="h-11 rounded-xl"
-            />
-            <Button
-              type="button"
-              onClick={sendText}
-              disabled={busy || recording || !input.trim()}
-              size="icon"
-              className="h-11 w-11 rounded-xl shrink-0 bg-slate-900 hover:bg-slate-800"
-            >
-              <Send className="h-5 w-5" />
-            </Button>
-          </div>
+        <div className="border-t p-3 sm:p-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] shrink-0">
+          {status && (
+            <p className="text-xs text-slate-500 mb-2 px-1 text-center sm:text-left">{status}</p>
+          )}
+
+          {voiceState !== "off" ? (
+            /* Live conversation mode: hands-free, like a phone call */
+            <div className="flex items-center justify-center gap-6 py-1">
+              <div className="relative flex items-center justify-center">
+                {(voiceState === "listening" || voiceState === "capturing") && (
+                  <span
+                    className={`absolute inline-flex h-16 w-16 rounded-full opacity-30 animate-ping ${
+                      voiceState === "capturing" ? "bg-red-400" : "bg-emerald-400"
+                    }`}
+                  />
+                )}
+                <div
+                  className={`relative h-16 w-16 rounded-full flex items-center justify-center text-white shadow-lg transition-all duration-200 ${orbClass}`}
+                >
+                  {voiceState === "processing" ? (
+                    <Loader2 className="h-7 w-7 animate-spin" />
+                  ) : voiceState === "speaking" ? (
+                    <Volume2 className="h-7 w-7" />
+                  ) : (
+                    <AudioLines className="h-7 w-7" />
+                  )}
+                </div>
+              </div>
+              <div className="text-sm text-slate-600 min-w-24">
+                {voiceState === "listening" && "Nakusikiliza…"}
+                {voiceState === "capturing" && "Ongea…"}
+                {voiceState === "processing" && "Inafikiria…"}
+                {voiceState === "speaking" && "Inajibu… (unaweza kumkatiza)"}
+              </div>
+              <Button
+                type="button"
+                onClick={endConversation}
+                variant="outline"
+                className="h-12 px-4 rounded-xl border-red-200 text-red-600 hover:bg-red-50"
+                title="Maliza mazungumzo"
+              >
+                <PhoneOff className="h-5 w-5" />
+              </Button>
+            </div>
+          ) : (
+            /* Idle: start voice or type */
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                onClick={startConversation}
+                className="h-12 px-4 rounded-xl shrink-0 bg-emerald-600 hover:bg-emerald-700 text-white"
+                title="Anza mazungumzo ya sauti - hands-free"
+              >
+                <Mic className="h-5 w-5 sm:mr-2" />
+                <span className="hidden sm:inline">Ongea</span>
+              </Button>
+              <Input
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault()
+                    sendText()
+                  }
+                }}
+                placeholder="Andika ujumbe…"
+                disabled={busy}
+                className="h-12 rounded-xl text-base"
+              />
+              <Button
+                type="button"
+                onClick={sendText}
+                disabled={busy || !input.trim()}
+                size="icon"
+                className="h-12 w-12 rounded-xl shrink-0 bg-slate-900 hover:bg-slate-800"
+              >
+                {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Send className="h-5 w-5" />}
+              </Button>
+            </div>
+          )}
         </div>
       </SheetContent>
     </Sheet>

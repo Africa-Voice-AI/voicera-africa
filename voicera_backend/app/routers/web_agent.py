@@ -13,7 +13,7 @@ import time
 from typing import Any, Dict, List, Optional
 
 import requests
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, BackgroundTasks, HTTPException
 from pydantic import BaseModel, Field
 
 from app.config import settings
@@ -28,8 +28,16 @@ DEFAULT_SYSTEM_PROMPT = (
 
 
 class ConverseRequest(BaseModel):
-    audio_b64: str = Field(..., description="16 kHz mono PCM16 audio, base64")
+    audio_b64: str = Field(..., description="audio, base64")
+    mime_type: str = Field(
+        default="audio/pcm",
+        description="audio/pcm = raw 16k mono PCM16; anything else (webm/ogg/mp4/wav) is decoded with ffmpeg",
+    )
     history: List[Dict[str, str]] = Field(default_factory=list)
+    speak: bool = Field(
+        default=True,
+        description="False = return transcript+reply fast; client fetches voice via /speak",
+    )
 
 
 class ChatRequest(BaseModel):
@@ -50,6 +58,34 @@ def _agent_config(agent_id: str) -> Dict[str, Any]:
     config["org_id"] = doc.get("org_id")
     config["agent_type"] = doc.get("agent_type")
     return config
+
+
+def _decode_to_pcm16k_b64(audio_bytes: bytes) -> str:
+    """Decode any browser audio container (webm/ogg/mp4/wav) to 16 kHz mono
+    PCM16 via ffmpeg, returned base64 for the Sauti ASR."""
+    import subprocess
+    import tempfile
+
+    with tempfile.NamedTemporaryFile(suffix=".audio", delete=False) as handle:
+        handle.write(audio_bytes)
+        src = handle.name
+    try:
+        result = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", src,
+             "-ac", "1", "-ar", "16000", "-f", "s16le", "-acodec", "pcm_s16le", "-"],
+            capture_output=True,
+            timeout=60,
+        )
+        if result.returncode != 0:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Could not decode audio: {result.stderr.decode('utf-8', 'ignore')[:200]}",
+            )
+        return base64.b64encode(result.stdout).decode("utf-8")
+    finally:
+        import os as _os
+
+        _os.unlink(src)
 
 
 def _transcribe(audio_b64: str, language_id: str = "sw") -> str:
@@ -82,7 +118,8 @@ def _llm_reply(
 
         client = OpenAI(api_key=api_key)
         completion = client.chat.completions.create(
-            model=model, messages=messages, max_tokens=180, temperature=0.6
+            # Short replies keep TTS fast - the dominant latency in the loop
+            model=model, messages=messages, max_tokens=110, temperature=0.7
         )
         reply = (completion.choices[0].message.content or "").strip()
         if not reply:
@@ -169,13 +206,19 @@ def converse(agent_id: str, request: ConverseRequest) -> Dict[str, Any]:
     """One conversation turn: audio in -> transcript, spoken reply, timings."""
     config = _agent_config(agent_id)
     audio_bytes = base64.b64decode(request.audio_b64)
-    if len(audio_bytes) < 3200:  # < 0.1s of 16k PCM16
+    if len(audio_bytes) < 2000:
         return {"transcript": "", "reply": "", "audio_b64": None,
                 "llm_used": False, "error": "Sauti fupi mno / audio too short"}
 
+    pcm_b64 = request.audio_b64
+    if request.mime_type not in ("audio/pcm", "pcm16"):
+        pcm_b64 = _decode_to_pcm16k_b64(audio_bytes)
+
     t0 = time.perf_counter()
     try:
-        transcript = _transcribe(request.audio_b64, config.get("language_id", "sw"))
+        transcript = _transcribe(pcm_b64, config.get("language_id", "sw"))
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"ASR error: {exc}")
     asr_s = time.perf_counter() - t0
@@ -189,13 +232,15 @@ def converse(agent_id: str, request: ConverseRequest) -> Dict[str, Any]:
     reply, llm_used, error = _llm_reply(config, request.history, transcript)
     llm_s = time.perf_counter() - t1
 
-    t2 = time.perf_counter()
     audio_b64 = None
-    try:
-        audio_b64 = _synthesize(config, reply)
-    except Exception as exc:
-        error = f"{error + ' | ' if error else ''}TTS error: {exc}"
-    tts_s = time.perf_counter() - t2
+    tts_s = 0.0
+    if request.speak:
+        t2 = time.perf_counter()
+        try:
+            audio_b64 = _synthesize(config, reply)
+        except Exception as exc:
+            error = f"{error + ' | ' if error else ''}TTS error: {exc}"
+        tts_s = time.perf_counter() - t2
 
     return {
         "transcript": transcript,
@@ -205,8 +250,24 @@ def converse(agent_id: str, request: ConverseRequest) -> Dict[str, Any]:
         "timings": {
             "asr_s": round(asr_s, 2),
             "llm_s": round(llm_s, 2),
-            "tts_s": round(tts_s, 2),
+            **({"tts_s": round(tts_s, 2)} if request.speak else {}),
             "total_s": round(asr_s + llm_s + tts_s, 2),
         },
         "error": error,
     }
+
+
+@router.post("/warmup")
+def warmup(background_tasks: BackgroundTasks) -> Dict[str, Any]:
+    """Fire-and-forget pings that wake the GPU speech containers, so the
+    first spoken turn doesn't pay the cold-start. Called when a chat opens."""
+
+    def _ping(url: str) -> None:
+        try:
+            requests.get(url.rstrip("/") + "/health", timeout=300)
+        except Exception:
+            pass
+
+    background_tasks.add_task(_ping, settings.MSINGI_STT_URL)
+    background_tasks.add_task(_ping, settings.MSINGI_TTS_URL)
+    return {"status": "warming"}

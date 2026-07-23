@@ -111,10 +111,12 @@ export function ChatAgentSheet({
     setBusy(true)
     setStatus("Inafikiria… / thinking")
     try {
+      // speak:false so the text reply is never blocked by TTS (or a GPU cold
+      // start); the voice is fetched in the background and plays when ready.
       const res = await fetch(`/api/web-agent/${encodeURIComponent(agentId)}/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: text, history: historyPayload(), speak: true }),
+        body: JSON.stringify({ message: text, history: historyPayload(), speak: false }),
       })
       const d = await res.json()
       if (!res.ok) throw new Error(d.detail || d.error || `HTTP ${res.status}`)
@@ -122,8 +124,8 @@ export function ChatAgentSheet({
         ...m,
         { role: "assistant", content: d.reply, timings: d.timings, echo: !d.llm_used },
       ])
-      if (d.audio_b64) playReply(d.audio_b64)
       setStatus("")
+      if (d.reply) speakInBackground(d.reply)
     } catch (err) {
       setStatus(err instanceof Error ? err.message : "Error")
     } finally {
@@ -135,6 +137,20 @@ export function ChatAgentSheet({
     const audio = new Audio(`data:audio/wav;base64,${b64}`)
     playerRef.current = audio
     audio.play().catch(() => {})
+  }
+
+  function speakInBackground(text: string) {
+    if (!agentId) return
+    fetch(`/api/web-agent/${encodeURIComponent(agentId)}/speak`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.audio_b64) playReply(d.audio_b64)
+      })
+      .catch(() => {})
   }
 
   async function startRecording() {

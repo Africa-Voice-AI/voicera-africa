@@ -38,6 +38,10 @@ class ChatRequest(BaseModel):
     speak: bool = Field(default=False, description="also synthesize the reply")
 
 
+class SpeakRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=4000)
+
+
 def _agent_config(agent_id: str) -> Dict[str, Any]:
     doc = agent_service.fetch_agent_config_by_id(agent_id)
     if not doc:
@@ -145,6 +149,19 @@ def chat(agent_id: str, request: ChatRequest) -> Dict[str, Any]:
         "timings": {"llm_s": round(llm_s, 2), **({"tts_s": tts_s} if tts_s is not None else {})},
         "error": error,
     }
+
+
+@router.post("/{agent_id}/speak")
+def speak(agent_id: str, request: SpeakRequest) -> Dict[str, Any]:
+    """Synthesize text in the agent's voice. Used by the UI as a background
+    fetch so text replies are never blocked by TTS (incl. GPU cold starts)."""
+    config = _agent_config(agent_id)
+    t0 = time.perf_counter()
+    try:
+        audio_b64 = _synthesize(config, request.text)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"TTS error: {exc}")
+    return {"audio_b64": audio_b64, "tts_s": round(time.perf_counter() - t0, 2)}
 
 
 @router.post("/{agent_id}/converse")

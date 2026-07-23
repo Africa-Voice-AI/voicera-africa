@@ -251,7 +251,7 @@ export function TestCallSheet({
               ) : (
                 <p id="phone-help" className="text-xs text-slate-500 flex items-start gap-1.5">
                   <Info className="h-3 w-3 mt-0.5 shrink-0" />
-                  <span>Enter your phone number in E.164 format. Include country code (e.g., +1 for US, +91 for India)</span>
+                  <span>Enter your phone number in E.164 format. Include country code (e.g., +1 for US, +254 for Kenya)</span>
                 </p>
               )}
             </div>

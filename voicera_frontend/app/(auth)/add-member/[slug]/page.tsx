@@ -158,7 +158,7 @@ export default function AddMemberPage({ params }: PageProps) {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ type: "spring", stiffness: 70, damping: 14, delay: 0.35 }}
               >
-                You&apos;ve been invited to collaborate on India's open Voice AI infrastructure
+                You&apos;ve been invited to collaborate on Africa's open Voice AI infrastructure
               </motion.p>
               
               <motion.div

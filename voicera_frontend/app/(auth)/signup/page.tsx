@@ -200,7 +200,7 @@ export default function SignupPage() {
 
           <div className="mb-8">
             <h2 className="text-2xl font-bold text-slate-900 mb-2">Create your VOICERA account</h2>
-            <p className="text-slate-500">Join India's open Voice AI infrastructure</p>
+            <p className="text-slate-500">Join Africa's open Voice AI infrastructure</p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-5">

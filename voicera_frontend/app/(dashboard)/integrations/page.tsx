@@ -60,7 +60,7 @@ const providers: Provider[] = [
     id: "sarvam",
     name: "Sarvam",
     capabilities: ["stt", "tts"],
-    description: "Speech recognition and synthesis for English (India) and Indian languages",
+    description: "Speech recognition and synthesis for English and Indian languages",
   },
   {
     id: "bhashini",

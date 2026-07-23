@@ -70,7 +70,7 @@ export default function SignupPage() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ type: "spring", stiffness: 60, damping: 15, delay: 0.1 }}
             >
-              <img src="/ekstep.svg" alt="Ekstep" className="h-14 w-16" />
+              <img src="/voicera.svg" alt="VoicERA" className="h-14 w-14" />
             </motion.div>
             
             <div className="max-w-lg">
@@ -162,7 +162,7 @@ export default function SignupPage() {
             transition={{ type: "spring", stiffness: 60, damping: 16, delay: 0.67 }}
           >
             <div className="flex items-center gap-4 text-white/60 text-sm mb-2">
-              <span>EkStep Foundation © 2026</span>
+              <span>VoicERA Africa © 2026</span>
               <span>·</span>
               <Link href="#" className="hover:text-white transition-colors">Privacy</Link>
               <span>·</span>
@@ -196,7 +196,7 @@ export default function SignupPage() {
                 <line x1="12" x2="12" y1="19" y2="22" />
               </svg>
             </div>
-            <span className="text-xl font-semibold text-slate-900">EkStep</span>
+            <span className="text-xl font-semibold text-slate-900">VoicERA</span>
           </div>
 
           <div className="mb-8">

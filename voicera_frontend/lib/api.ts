@@ -349,11 +349,13 @@ export interface AgentConfig {
     name: string
     model?: string
     keywords?: string
+    language?: string
   }
   tts_model: {
     voice_id?: string
     name: string
     model?: string
+    language?: string
     speaker: string
     description?: string
     speed?: number

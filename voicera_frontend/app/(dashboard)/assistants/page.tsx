@@ -50,8 +50,7 @@ import {
 } from "lucide-react"
 
 // Import JSON data
-import sttData from "@/stt.json"
-import ttsData from "@/tts.json"
+import { sttData, ttsData } from "@/lib/voice-providers"
 import descriptionsData from "@/descriptions.json"
 
 // Provider name mappings for official names (used for display and database)
@@ -170,8 +169,8 @@ const getAgentDescription = (agent: Agent): string => {
 // Types
 interface AgentConfig {
   id: string
-  name?: string
-  greetingMessage?: string
+  name: string
+  greetingMessage: string
   systemPrompt: string
   llmProvider: string
   llmModel: string
@@ -198,8 +197,11 @@ interface AgentConfig {
 const defaultConfig: AgentConfig = {
   id: "",
   name: "",
-  greetingMessage: "",
-  systemPrompt: "You are a helpful agent. You will help the customer with their queries and doubts. You will never speak more than 2 sentences. Keep your responses concise",
+  greetingMessage: "Habari! Karibu. Nikusaidieje leo?",
+  systemPrompt:
+    "Wewe ni msaidizi wa sauti anayezungumza Kiswahili sanifu. Msaidie mteja kwa heshima na urafiki. " +
+    "Jibu kwa ufupi sana - sentensi moja hadi mbili. Usitumie orodha, alama za maandishi, wala emoji; " +
+    "majibu yako yatasomwa kwa sauti. Mteja akizungumza Kiingereza, jibu kwa Kiswahili isipokuwa akuombe Kiingereza.",
   llmProvider: "openai",
   llmModel: "gpt-4o",
   knowledgeEnabled: false,
@@ -207,19 +209,19 @@ const defaultConfig: AgentConfig = {
   knowledgeTopK: 3,
   temperature: 0.2,
   maxTokens: 450,
-  language: "Hindi",
+  language: "Swahili",
   sttProvider: "msingi",
-  sttModel: "indic-conformer-stt",
+  sttModel: "sauti-asr",
   keywords: "",
   ttsProvider: "msingi",
-  ttsModel: "indic-parler-tts",
-  ttsVoice: "Rohit",
-  ttsDescription: "Speaks at a fast pace with a slightly low-pitched voice, captured clearly in a close-sounding environment with excellent recording quality.",
+  ttsModel: "sauti_tts_v2",
+  ttsVoice: "default",
+  ttsDescription: "A clear, natural Swahili voice with a warm and friendly tone.",
   bufferSize: 50,
   speedRate: 1,
   similarityBoost: 75,
   stability: 50,
-  telephonyProvider: "Vobiz",
+  telephonyProvider: "AfricasTalking",
 }
 
 // Wizard steps configuration
@@ -517,7 +519,7 @@ export default function AssistantsPage() {
 
   // Handle create new agent
   const handleCreateNew = () => {
-    setConfig({ ...defaultConfig, id: "new", telephonyProvider: "Vobiz" })
+    setConfig({ ...defaultConfig, id: "new", telephonyProvider: "AfricasTalking" })
     setCreateStep(1)
     setView("create")
   }
@@ -526,7 +528,7 @@ export default function AssistantsPage() {
   const handleBackToList = () => {
     setView("list")
     setCreateStep(1)
-    setConfig({ ...defaultConfig, telephonyProvider: "Vobiz" })
+    setConfig({ ...defaultConfig, telephonyProvider: "AfricasTalking" })
   }
 
 
@@ -752,12 +754,23 @@ export default function AssistantsPage() {
         console.log(" answer url", vobizAnswerUrl)
         
         // // Create Vobiz application
-         const vobizAppResponse = await createVobizApplication(config.name, vobizAnswerUrl)
-        console.log("vobizAppResponse", vobizAppResponse)
-        if (vobizAppResponse.status === "success" && vobizAppResponse.app_id) {
-          vobizAppId = vobizAppResponse.app_id
-        } else {
-          throw new Error(vobizAppResponse.message || "Failed to create Vobiz application")
+        try {
+          const vobizAppResponse = await createVobizApplication(config.name, vobizAnswerUrl)
+          console.log("vobizAppResponse", vobizAppResponse)
+          if (vobizAppResponse.status === "success" && vobizAppResponse.app_id) {
+            vobizAppId = vobizAppResponse.app_id
+          } else {
+            throw new Error(vobizAppResponse.message || "Failed to create Vobiz application")
+          }
+        } catch (vobizError) {
+          const message = vobizError instanceof Error ? vobizError.message : String(vobizError)
+          if (!message.includes("credentials are not configured")) {
+            throw vobizError
+          }
+          // Telephony isn't set up on this deployment yet - create the agent
+          // anyway; a Vobiz app can be attached once credentials exist.
+          console.warn("Vobiz not configured - creating agent without telephony app")
+          vobizAnswerUrl = undefined
         }
       }
 
@@ -1072,7 +1085,7 @@ export default function AssistantsPage() {
                     <Input
                       value={config.greetingMessage}
                       onChange={(e) => updateConfig("greetingMessage", e.target.value)}
-                      placeholder="Hello from EkStep"
+                      placeholder="Habari! Karibu VoicERA."
                       className="h-12 rounded-lg border-slate-200 bg-white text-base focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition-all"
                     />
                     <p className="text-sm text-slate-500">
@@ -1701,6 +1714,9 @@ export default function AssistantsPage() {
                         </div>
                       </SelectTrigger>
                       <SelectContent className="rounded-lg">
+                        <SelectItem value="AfricasTalking" className="py-3">
+                          <span className="font-medium">Africa&apos;s Talking</span>
+                        </SelectItem>
                         <SelectItem value="Vobiz" className="py-3">
                           <span className="font-medium">Vobiz</span>
                         </SelectItem>

@@ -1,0 +1,120 @@
+# Modal Deployment — Swahili Speech-to-Speech Demo
+
+Runs the VoicERA Swahili voice stack on [Modal](https://modal.com) GPUs so a complete
+speech-to-speech demo (ASR → LLM → TTS) works from any browser, with the LLM supplied
+by an OpenAI-compatible API key. No local GPU or telephony account is required.
+
+## What gets deployed
+
+One Modal app, `voicera-s2s` (defined in [`modal_speech_to_speech.py`](modal_speech_to_speech.py)):
+
+| Component | Hardware | Model | Interface |
+|---|---|---|---|
+| `SautiASR` | A10G GPU | `msingiai/sauti-asr` | `POST /transcribe` (Msingi-compatible), `GET /health` |
+| `SautiTTS` | A10G GPU | `msingiai/sauti_tts_v2` (Chatterbox Swahili LoRA) | `POST /tts/stream` (NDJSON, Msingi-compatible), `POST /tts` (WAV), `GET /health` |
+| `demo` | CPU | — | Browser demo page at `/`, `POST /api/converse`, `GET /api/health` |
+
+The ASR and TTS endpoints use the **same REST contracts** as the local
+`swahili_stt_server` / `swahili_tts_server`, so `voice_2_voice_server` (Pipecat +
+telephony) can consume them directly — see [Telephony wire-up](#using-the-modal-gpus-from-voice_2_voice_server) below.
+
+GPU containers scale to zero when idle (`scaledown_window=600`), so you only pay for
+GPU time while the demo is being used. The first request after idling has a cold-start
+delay (model loading) of a few minutes; subsequent turns take a few seconds.
+
+## Prerequisites
+
+```bash
+pip install modal
+modal setup                    # authenticate once
+```
+
+Secrets in the Modal workspace:
+
+- `huggingface-secret` — HF token used to download the models.
+- `openai-api-key` — created with a placeholder value. Set your real key with:
+
+  ```bash
+  modal secret create --force openai-api-key OPENAI_API_KEY=sk-... LLM_MODEL=gpt-4o-mini
+  ```
+
+  Any OpenAI-compatible provider works — e.g. DeepSeek:
+
+  ```bash
+  modal secret create --force openai-api-key \
+    OPENAI_API_KEY=sk-... OPENAI_BASE_URL=https://api.deepseek.com LLM_MODEL=deepseek-chat
+  ```
+
+  Until a real key is set, the demo runs in **echo mode**: it still does full
+  speech-to-speech (ASR → TTS) but the "reply" simply repeats what you said.
+
+## Deploy
+
+```bash
+modal deploy modal_speech_to_speech.py
+```
+
+The first deploy builds a large image (Chatterbox base model is baked in) and can take
+10–20 minutes. Subsequent deploys reuse the cached image.
+
+Deployed URLs (workspace `korir`):
+
+- Demo page: `https://korir--voicera-s2s-demo.modal.run`
+- ASR: `https://korir--voicera-s2s-sautiasr-web.modal.run`
+- TTS: `https://korir--voicera-s2s-sautitts-web.modal.run`
+
+## Smoke test
+
+TTS → ASR roundtrip inside Modal (synthesizes Swahili, then transcribes it back):
+
+```bash
+modal run modal_speech_to_speech.py::run_smoke
+```
+
+## Voice cloning reference (optional)
+
+By default the TTS uses the Chatterbox built-in voice. For a Swahili voice, upload a
+short (5–15 s) clean reference recording:
+
+```bash
+modal volume put sauti-demo-assets reference.wav reference.wav
+```
+
+The TTS containers pick it up at `/assets/reference.wav` on next cold start
+(`modal app stop voicera-s2s` forces one, next request restarts).
+
+## Sauti Live page in the Next.js frontend
+
+The dashboard frontend ships an in-app version of the demo at **`/demo`** ("Sauti
+Live") — animated mic orb with a live audio visualizer, bilingual UI, conversation
+transcript, and per-stage GPU latency chips (ASR / LLM / TTS). It is public (no
+login) and linked from the sign-in page.
+
+The browser talks to `app/api/sauti/route.ts`, a Next.js proxy to the Modal demo
+service — no CORS setup and no backend required. Point it elsewhere with
+`SAUTI_DEMO_URL` in `voicera_frontend/.env.local` (defaults to the deployed
+`https://korir--voicera-s2s-demo.modal.run`).
+
+```bash
+cd voicera_frontend && npm run dev   # then open http://localhost:3000/demo
+```
+
+## Using the Modal GPUs from voice_2_voice_server
+
+For phone calls (Vobiz/Jambonz), keep running `voice_2_voice_server` wherever your
+telephony terminates and point it at the Modal endpoints in its `.env`:
+
+```bash
+MSINGI_STT_URL=https://korir--voicera-s2s-sautiasr-web.modal.run
+MSINGI_TTS_URL=https://korir--voicera-s2s-sautitts-web.modal.run
+```
+
+No other changes are needed — the interfaces match the local Msingi servers.
+
+## Costs
+
+- A10G GPU: ~$1.10/hr **only while containers are running**; they stop after 10
+  minutes idle.
+- Two GPU containers may run concurrently (one ASR, one TTS) during active use.
+- For a scheduled demo, pre-warm by opening the demo page and sending one turn a few
+  minutes beforehand.

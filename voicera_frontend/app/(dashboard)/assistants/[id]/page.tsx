@@ -40,8 +40,7 @@ import {
 import { getCurrentUser, getAgent, updateAgent, getIntegrations, getKnowledgeDocuments, type User, type Agent, type CreateAgentRequest, type Integration, type KnowledgeDocument } from "@/lib/api"
 
 // Import JSON data
-import sttData from "@/stt.json"
-import ttsData from "@/tts.json"
+import { sttData, ttsData } from "@/lib/voice-providers"
 import descriptionsData from "@/descriptions.json"
 import {
   Popover,

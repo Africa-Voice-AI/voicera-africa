@@ -48,9 +48,15 @@ class Settings:
     VOBIZ_AUTH_ID: str = os.getenv("VOBIZ_AUTH_ID", "")
     VOBIZ_AUTH_TOKEN: str = os.getenv("VOBIZ_AUTH_TOKEN", "")
     
+    # Full connection string override (e.g. MongoDB Atlas mongodb+srv:// URI).
+    # When set, it takes precedence over the host/port/user/password parts.
+    MONGODB_URI: str = os.getenv("MONGODB_URI", "")
+
     @property
     def mongodb_uri(self) -> str:
         """Build MongoDB connection URI."""
+        if self.MONGODB_URI:
+            return self.MONGODB_URI
         if self.MONGODB_USER and self.MONGODB_PASSWORD:
             return (
                 f"mongodb://{self.MONGODB_USER}:{self.MONGODB_PASSWORD}"

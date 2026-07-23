@@ -36,6 +36,8 @@ async def create_vobiz_application_endpoint(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=result["message"]
             )
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

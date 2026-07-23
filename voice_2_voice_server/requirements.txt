@@ -10,6 +10,7 @@ pipecat-ai[silero,websocket,google,cartesia,openai,deepgram,sarvam,elevenlabs,an
 # ML/Audio Processing
 numpy>=1.26.4,<2.0.0
 Pillow>=11.1.0,<12
+soundfile>=0.13,<1  # decode Africa's Talking call recordings (wav/mp3)
 
 # Protocol/Serialization
 protobuf~=5.29.5

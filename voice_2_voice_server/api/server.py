@@ -169,6 +169,11 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Africa's Talking telephony (turn-based Record/Play loop)
+from .africastalking import router as africastalking_router  # noqa: E402
+
+app.include_router(africastalking_router)
+
 
 # === Routes ===
 

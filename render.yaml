@@ -1,0 +1,95 @@
+# Render Blueprint for VoicERA Africa
+#
+# Deploys the three web-tier services. The rest of the architecture lives
+# elsewhere: MongoDB on Atlas, GPU speech models (Sauti ASR/TTS) on Modal,
+# telephony on Africa's Talking.
+#
+# After the first deploy, set these in the Render dashboard:
+#   voicera-backend:      MONGODB_URI  (your Atlas mongodb+srv:// string)
+#   voicera-frontend:     API_URL      (https://<voicera-backend host>)
+#   voicera-voice-server: VOICERA_BACKEND_URL (https://<voicera-backend host>)
+#                         JOHNAIC_SERVER_URL  (https://<voicera-voice-server host>)
+#                         JOHNAIC_WEBSOCKET_URL (wss://<voicera-voice-server host>)
+#                         AT_USERNAME / AT_API_KEY / AT_CALLER_ID (Africa's Talking)
+# Then point your Africa's Talking number's voice callback at:
+#   https://<voicera-voice-server host>/at/answer?agent_id=<agent_id>
+
+envVarGroups:
+  - name: voicera-shared
+    envVars:
+      # Must be identical for backend and voice server (service-to-service auth)
+      - key: INTERNAL_API_KEY
+        generateValue: true
+
+services:
+  - type: web
+    name: voicera-backend
+    runtime: docker
+    rootDir: voicera_backend
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    healthCheckPath: /
+    envVars:
+      - fromGroup: voicera-shared
+      - key: PORT
+        value: "8000"
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DATABASE
+        value: voicera
+      - key: MONGODB_USER
+        value: ""
+      - key: MONGODB_PASSWORD
+        value: ""
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DEBUG
+        value: "False"
+      - key: FRONTEND_URL
+        sync: false
+
+  - type: web
+    name: voicera-frontend
+    runtime: docker
+    rootDir: voicera_frontend
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    envVars:
+      - key: PORT
+        value: "3000"
+      # Server-side URL of the backend; set after backend deploys
+      - key: API_URL
+        sync: false
+
+  - type: web
+    name: voicera-voice-server
+    runtime: docker
+    rootDir: voice_2_voice_server
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    healthCheckPath: /health
+    envVars:
+      - fromGroup: voicera-shared
+      - key: PORT
+        value: "7860"
+      - key: VOICERA_BACKEND_URL
+        sync: false
+      - key: JOHNAIC_SERVER_URL
+        sync: false
+      - key: JOHNAIC_WEBSOCKET_URL
+        sync: false
+      # Msingi speech services on Modal GPUs
+      - key: MSINGI_STT_URL
+        value: https://korir--voicera-s2s-sautiasr-web.modal.run
+      - key: MSINGI_TTS_URL
+        value: https://korir--voicera-s2s-sautitts-web.modal.run
+      # Africa's Talking (real African phone numbers)
+      - key: AT_USERNAME
+        sync: false
+      - key: AT_API_KEY
+        sync: false
+      - key: AT_CALLER_ID
+        sync: false
+      # Optional fallback LLM key (per-org keys come from Integrations)
+      - key: OPENAI_API_KEY
+        sync: false

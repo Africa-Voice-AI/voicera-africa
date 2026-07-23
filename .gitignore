@@ -22,3 +22,5 @@ node_modules/
 .next/
 out/
 build/
+# Claude Code local config
+.claude/

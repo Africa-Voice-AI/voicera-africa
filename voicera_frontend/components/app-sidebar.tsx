@@ -136,10 +136,11 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       <SidebarHeader className="px-4 py-4">
         <div className="flex items-center">
           <img
-            src="/ekstep.svg"
-            alt="Framewise Logo"
+            src="/voicera.svg"
+            alt="VoicERA Logo"
             className="h-8 w-auto max-w-full flex-shrink-0"
           />
+          <span className="ml-2 text-lg font-semibold text-sidebar-foreground">VoicERA</span>
         </div>
       </SidebarHeader>
 

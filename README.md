@@ -48,6 +48,10 @@ A complete voice AI building block with telephony integration, featuring real-ti
 
 ## Quick Start
 
+> **No GPU? Demo on Modal:** the Swahili ASR/TTS stack and a complete browser
+> speech-to-speech demo (ASR → OpenAI-compatible LLM → TTS) can be deployed to
+> Modal GPUs with one command — see [MODAL_DEPLOYMENT.md](MODAL_DEPLOYMENT.md).
+
 ### Prerequisites
 
 - Docker & Docker Compose

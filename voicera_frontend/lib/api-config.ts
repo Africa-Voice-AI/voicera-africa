@@ -6,9 +6,13 @@
  */
 
 // For server-side API routes - can use Docker service name.
-// Routes append /api/v1/... themselves, so strip the suffix if the env var
-// includes it (NEXT_PUBLIC_API_URL is documented as http://host:8000/api/v1).
+// Routes append /api/v1/... themselves, so normalize the base URL: drop any
+// trailing slashes and a trailing /api/v1 (so it works whether the env var is
+// entered as "https://host", "https://host/", or "https://host/api/v1/").
 const rawApiUrl =
   process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
 
-export const SERVER_API_URL = rawApiUrl.replace(/\/api\/v1\/?$/, "")
+export const SERVER_API_URL = rawApiUrl
+  .replace(/\/+$/, "") // trailing slashes
+  .replace(/\/api\/v1$/, "") // trailing /api/v1
+  .replace(/\/+$/, "") // any slash left before it

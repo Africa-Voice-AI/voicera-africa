@@ -117,13 +117,23 @@ def _llm_reply(
         messages.append({"role": "user", "content": transcript})
 
         client = OpenAI(api_key=api_key)
+        # Brevity comes from the prompt; the cap is only a safety net. Swahili
+        # tokenizes heavily, so a tight cap truncates mid-sentence.
         completion = client.chat.completions.create(
-            # Short replies keep TTS fast - the dominant latency in the loop
-            model=model, messages=messages, max_tokens=110, temperature=0.7
+            model=model, messages=messages, max_tokens=300, temperature=0.7
         )
-        reply = (completion.choices[0].message.content or "").strip()
+        choice = completion.choices[0]
+        reply = (choice.message.content or "").strip()
         if not reply:
             raise RuntimeError("empty completion")
+        # If the cap was still hit, never speak a half-sentence: trim to the
+        # last complete sentence boundary.
+        if choice.finish_reason == "length":
+            import re
+
+            match = re.search(r"^(.*[.!?])[^.!?]*$", reply, flags=re.S)
+            if match and len(match.group(1)) >= len(reply) * 0.4:
+                reply = match.group(1).strip()
         return reply, True, None
     except Exception as exc:  # keep the voice loop alive on any LLM failure
         return f"Nimekusikia ukisema: {transcript}", False, f"LLM error: {exc}"

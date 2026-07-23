@@ -140,10 +140,19 @@ def _llm_reply(agent_config: dict, history: list, transcript: str) -> str:
     messages.append({"role": "user", "content": transcript})
 
     client = OpenAI(api_key=api_key)
+    # Cap is a safety net only - a tight cap truncates Swahili mid-sentence
     completion = client.chat.completions.create(
-        model=model, messages=messages, max_tokens=150, temperature=0.7
+        model=model, messages=messages, max_tokens=300, temperature=0.7
     )
-    return (completion.choices[0].message.content or "").strip()
+    choice = completion.choices[0]
+    reply = (choice.message.content or "").strip()
+    if choice.finish_reason == "length":
+        import re as _re
+
+        match = _re.search(r"^(.*[.!?])[^.!?]*$", reply, flags=_re.S)
+        if match and len(match.group(1)) >= len(reply) * 0.4:
+            reply = match.group(1).strip()
+    return reply
 
 
 def _synthesize_to_file(agent_config: dict, text: str) -> Optional[str]:

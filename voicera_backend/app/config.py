@@ -42,6 +42,15 @@ class Settings:
         str(Path(__file__).resolve().parent.parent / "rag_system" / "chroma_data"),
     )
 
+    # Msingi speech services (Sauti ASR / TTS on Modal GPUs) - used by the
+    # web-agent voice channel so people can talk to agents in the browser.
+    MSINGI_STT_URL: str = os.getenv(
+        "MSINGI_STT_URL", "https://korir--voicera-s2s-sautiasr-web.modal.run"
+    )
+    MSINGI_TTS_URL: str = os.getenv(
+        "MSINGI_TTS_URL", "https://korir--voicera-s2s-sautitts-web.modal.run"
+    )
+
     # Vobiz API Configuration
     VOBIZ_API_BASE_URL: str = os.getenv("VOBIZ_API_BASE_URL", "https://api.vobiz.ai/api/v1")
     VOBIZ_ACCOUNT_ID: str = os.getenv("VOBIZ_ACCOUNT_ID", "")

@@ -47,6 +47,11 @@ services:
         value: "False"
       - key: FRONTEND_URL
         sync: false
+      # Sauti speech services on Modal GPUs (used by the web voice channel)
+      - key: MSINGI_STT_URL
+        value: https://korir--voicera-s2s-sautiasr-web.modal.run
+      - key: MSINGI_TTS_URL
+        value: https://korir--voicera-s2s-sautitts-web.modal.run
 
   - type: web
     name: voicera-frontend

@@ -27,7 +27,8 @@ import {
   ArrowRight,
   BarChart3,
   History,
-  Unplug
+  Unplug,
+  MessageSquare
 } from "lucide-react"
 import type { Agent } from "@/lib/api"
 import { cn } from "@/lib/utils"
@@ -38,6 +39,7 @@ interface AgentCardProps {
   getAgentDescription: (agent: Agent) => string
   onViewConfig: (agent: Agent) => void
   onTestCall: (agent: Agent) => void
+  onChatAgent?: (agent: Agent) => void
   onViewHistory: (agent: Agent) => void
   onDelete?: (agent: Agent) => void
   callCount?: number
@@ -49,6 +51,7 @@ export function AgentCard({
   getAgentDescription,
   onViewConfig,
   onTestCall,
+  onChatAgent,
   onViewHistory,
   onDelete,
   callCount = 0,
@@ -295,6 +298,21 @@ export function AgentCard({
             </span>
           )}
         </div>
+
+        {/* Primary action: talk/chat with the agent (no phone number needed) */}
+        {onChatAgent && (
+          <Button
+            onClick={(e) => {
+              e.stopPropagation()
+              onChatAgent(agent)
+            }}
+            className="w-full h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium transition-all cursor-pointer mb-2"
+            title="Chat or talk with this agent in the browser"
+          >
+            <MessageSquare className="h-4 w-4 mr-2" />
+            Talk to Agent
+          </Button>
+        )}
 
         {/* Action Buttons */}
         <div className="flex items-center gap-2">

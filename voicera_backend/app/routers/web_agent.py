@@ -32,6 +32,12 @@ class ConverseRequest(BaseModel):
     history: List[Dict[str, str]] = Field(default_factory=list)
 
 
+class ChatRequest(BaseModel):
+    message: str = Field(..., min_length=1, max_length=4000)
+    history: List[Dict[str, str]] = Field(default_factory=list)
+    speak: bool = Field(default=False, description="also synthesize the reply")
+
+
 def _agent_config(agent_id: str) -> Dict[str, Any]:
     doc = agent_service.fetch_agent_config_by_id(agent_id)
     if not doc:
@@ -111,6 +117,33 @@ def get_web_agent(agent_id: str) -> Dict[str, Any]:
         "llm_configured": bool(
             org_id and integration_service.get_openai_api_key_for_org(org_id)
         ),
+    }
+
+
+@router.post("/{agent_id}/chat")
+def chat(agent_id: str, request: ChatRequest) -> Dict[str, Any]:
+    """Text conversation turn (instant - no audio). Optionally speaks the reply."""
+    config = _agent_config(agent_id)
+    t0 = time.perf_counter()
+    reply, llm_used, error = _llm_reply(config, request.history, request.message)
+    llm_s = time.perf_counter() - t0
+
+    audio_b64 = None
+    tts_s = None
+    if request.speak:
+        t1 = time.perf_counter()
+        try:
+            audio_b64 = _synthesize(config, reply)
+        except Exception as exc:
+            error = f"{error + ' | ' if error else ''}TTS error: {exc}"
+        tts_s = round(time.perf_counter() - t1, 2)
+
+    return {
+        "reply": reply,
+        "llm_used": llm_used,
+        "audio_b64": audio_b64,
+        "timings": {"llm_s": round(llm_s, 2), **({"tts_s": tts_s} if tts_s is not None else {})},
+        "error": error,
     }
 
 

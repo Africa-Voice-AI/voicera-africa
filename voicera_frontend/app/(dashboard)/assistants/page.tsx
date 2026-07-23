@@ -29,6 +29,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { TestCallSheet } from "@/components/assistants/test-call-sheet"
+import { ChatAgentSheet } from "@/components/assistants/chat-agent-sheet"
 import { AgentCard } from "@/components/assistants/agent-card"
 import { CreateNewAgentCard } from "@/components/assistants/create-new-agent-card"
 import {
@@ -245,6 +246,8 @@ export default function AssistantsPage() {
   const [isCreatingAgent, setIsCreatingAgent] = useState(false)
   const [isTestCallSheetOpen, setIsTestCallSheetOpen] = useState(false)
   const [selectedAgentForTest, setSelectedAgentForTest] = useState<Agent | null>(null)
+  const [isChatSheetOpen, setIsChatSheetOpen] = useState(false)
+  const [selectedAgentForChat, setSelectedAgentForChat] = useState<Agent | null>(null)
   const [showDeleteSuccessToast, setShowDeleteSuccessToast] = useState(false)
   const [integratedProviders, setIntegratedProviders] = useState<Set<string>>(new Set())
   const [knowledgeDocs, setKnowledgeDocs] = useState<KnowledgeDocument[]>([])
@@ -535,6 +538,11 @@ export default function AssistantsPage() {
   const handleTestCall = (agent: Agent) => {
     setSelectedAgentForTest(agent)
     setIsTestCallSheetOpen(true)
+  }
+
+  const handleChatAgent = (agent: Agent) => {
+    setSelectedAgentForChat(agent)
+    setIsChatSheetOpen(true)
   }
 
   const handleViewHistory = (agent: Agent) => {
@@ -945,6 +953,7 @@ export default function AssistantsPage() {
                 getAgentDescription={getAgentDescription}
                 onViewConfig={viewConfig}
                 onTestCall={handleTestCall}
+                onChatAgent={handleChatAgent}
                 onViewHistory={handleViewHistory}
                 onDelete={handleDelete}
               />
@@ -959,6 +968,14 @@ export default function AssistantsPage() {
           open={isTestCallSheetOpen}
           onOpenChange={setIsTestCallSheetOpen}
           agent={selectedAgentForTest}
+          getAgentDisplayName={getAgentDisplayName}
+        />
+
+        {/* Chat / Talk to Agent Sheet */}
+        <ChatAgentSheet
+          open={isChatSheetOpen}
+          onOpenChange={setIsChatSheetOpen}
+          agent={selectedAgentForChat}
           getAgentDisplayName={getAgentDisplayName}
         />
 

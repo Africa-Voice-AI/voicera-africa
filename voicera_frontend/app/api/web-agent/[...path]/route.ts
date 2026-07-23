@@ -14,10 +14,15 @@ async function proxy(request: NextRequest, path: string[], method: "GET" | "POST
     }
     if (method === "POST") init.body = await request.text()
     const response = await fetch(target, init)
-    const text = await response.text()
-    return new Response(text, {
+    // Pass the body through as a stream so NDJSON events (LLM deltas,
+    // per-sentence audio) reach the browser as they are produced.
+    return new Response(response.body, {
       status: response.status,
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": response.headers.get("Content-Type") ?? "application/json",
+        "Cache-Control": "no-cache",
+        "X-Accel-Buffering": "no",
+      },
     })
   } catch (err) {
     return NextResponse.json(

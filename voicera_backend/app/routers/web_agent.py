@@ -9,11 +9,14 @@ keys as the phone channel. Public (no auth) so demos can be shared.
 """
 
 import base64
+import json
+import re
 import time
 from typing import Any, Dict, List, Optional
 
 import requests
 from fastapi import APIRouter, BackgroundTasks, HTTPException
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.config import settings
@@ -196,6 +199,176 @@ def chat(agent_id: str, request: ChatRequest) -> Dict[str, Any]:
         "timings": {"llm_s": round(llm_s, 2), **({"tts_s": tts_s} if tts_s is not None else {})},
         "error": error,
     }
+
+
+class StreamRequest(BaseModel):
+    message: Optional[str] = Field(default=None, max_length=4000)
+    audio_b64: Optional[str] = None
+    mime_type: str = "audio/wav"
+    history: List[Dict[str, str]] = Field(default_factory=list)
+    speak: bool = True
+
+
+@router.post("/{agent_id}/stream")
+def stream_turn(agent_id: str, request: StreamRequest):
+    """One streaming conversation turn, the way modern voice modes do it:
+
+    NDJSON events - transcript first (voice input), then LLM token deltas as
+    they generate, and per-sentence TTS audio pipelined so the first sentence
+    is speaking while the rest is still being generated.
+    """
+    config = _agent_config(agent_id)
+
+    def ev(obj: Dict[str, Any]) -> str:
+        return json.dumps(obj, ensure_ascii=False) + "\n"
+
+    def gen():
+        import concurrent.futures
+
+        t_start = time.perf_counter()
+        transcript = (request.message or "").strip()
+        asr_s = None
+
+        if request.audio_b64:
+            audio_bytes = base64.b64decode(request.audio_b64)
+            if len(audio_bytes) < 2000:
+                yield ev({"type": "error", "error": "Sauti fupi mno / audio too short"})
+                return
+            try:
+                pcm_b64 = (
+                    request.audio_b64
+                    if request.mime_type in ("audio/pcm", "pcm16")
+                    else _decode_to_pcm16k_b64(audio_bytes)
+                )
+                t0 = time.perf_counter()
+                transcript = _transcribe(pcm_b64, config.get("language_id", "sw"))
+                asr_s = round(time.perf_counter() - t0, 2)
+            except HTTPException as exc:
+                yield ev({"type": "error", "error": str(exc.detail)})
+                return
+            except Exception as exc:
+                yield ev({"type": "error", "error": f"ASR error: {exc}"})
+                return
+            if not transcript:
+                yield ev({"type": "error", "error": "Sikukusikia / no speech recognized",
+                          "asr_s": asr_s})
+                return
+            yield ev({"type": "transcript", "text": transcript, "asr_s": asr_s})
+
+        if not transcript:
+            yield ev({"type": "error", "error": "Empty message"})
+            return
+
+        org_id = config.get("org_id")
+        api_key = integration_service.get_openai_api_key_for_org(org_id) if org_id else None
+
+        executor = concurrent.futures.ThreadPoolExecutor(max_workers=2)
+        futures: List[concurrent.futures.Future] = []
+        emitted = 0
+        first_audio_s: Optional[float] = None
+
+        def synth(text: str) -> Optional[str]:
+            try:
+                return _synthesize(config, text)
+            except Exception:
+                return None
+
+        def ready_events(block: bool):
+            """Emit queued sentence audio in order; non-blocking unless asked."""
+            nonlocal emitted, first_audio_s
+            while emitted < len(futures):
+                fut = futures[emitted]
+                if not (block or fut.done()):
+                    break
+                audio = fut.result()
+                if audio and first_audio_s is None:
+                    first_audio_s = round(time.perf_counter() - t_start, 2)
+                if audio:
+                    yield ev({"type": "sentence_audio", "index": emitted, "audio_b64": audio})
+                emitted += 1
+
+        reply = ""
+        llm_used = False
+        error: Optional[str] = None
+        t1 = time.perf_counter()
+
+        if not api_key:
+            reply = f"Nimekusikia ukisema: {transcript}"
+            error = "OpenAI key haijawekwa kwenye Integrations"
+            yield ev({"type": "delta", "text": reply})
+            if request.speak:
+                futures.append(executor.submit(synth, reply))
+        else:
+            try:
+                from openai import OpenAI
+
+                model = (config.get("llm_model") or {}).get("model") or "gpt-4o"
+                system_prompt = config.get("system_prompt") or DEFAULT_SYSTEM_PROMPT
+                messages = [{"role": "system", "content": system_prompt}]
+                for turn in request.history[-12:]:
+                    if turn.get("role") in ("user", "assistant") and turn.get("content"):
+                        messages.append(
+                            {"role": turn["role"], "content": str(turn["content"])[:2000]}
+                        )
+                messages.append({"role": "user", "content": transcript})
+
+                client = OpenAI(api_key=api_key)
+                completion = client.chat.completions.create(
+                    model=model, messages=messages, max_tokens=300,
+                    temperature=0.7, stream=True,
+                )
+                llm_used = True
+                sentence_buf = ""
+                for chunk in completion:
+                    delta = (
+                        chunk.choices[0].delta.content
+                        if chunk.choices and chunk.choices[0].delta
+                        else None
+                    )
+                    if not delta:
+                        continue
+                    reply += delta
+                    sentence_buf += delta
+                    yield ev({"type": "delta", "text": delta})
+                    # Pipeline TTS: synthesize each sentence as soon as it completes
+                    while request.speak:
+                        match = re.search(r"^(.+?[.!?])(\s+)", sentence_buf, flags=re.S)
+                        if not match:
+                            break
+                        sentence = match.group(1).strip()
+                        sentence_buf = sentence_buf[match.end():]
+                        if sentence:
+                            futures.append(executor.submit(synth, sentence))
+                    yield from ready_events(block=False)
+                if request.speak and sentence_buf.strip():
+                    futures.append(executor.submit(synth, sentence_buf.strip()))
+            except Exception as exc:
+                error = f"LLM error: {exc}"
+                if not reply:
+                    llm_used = False
+                    reply = f"Nimekusikia ukisema: {transcript}"
+                    yield ev({"type": "delta", "text": reply})
+                    if request.speak:
+                        futures.append(executor.submit(synth, reply))
+
+        llm_s = round(time.perf_counter() - t1, 2)
+        yield from ready_events(block=True)
+        executor.shutdown(wait=False)
+
+        timings: Dict[str, Any] = {"llm_s": llm_s,
+                                   "total_s": round(time.perf_counter() - t_start, 2)}
+        if asr_s is not None:
+            timings["asr_s"] = asr_s
+        if first_audio_s is not None:
+            timings["ttfa_s"] = first_audio_s
+        yield ev({"type": "done", "reply": reply, "llm_used": llm_used,
+                  "error": error, "timings": timings})
+
+    return StreamingResponse(
+        gen(),
+        media_type="application/x-ndjson",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @router.post("/{agent_id}/speak")

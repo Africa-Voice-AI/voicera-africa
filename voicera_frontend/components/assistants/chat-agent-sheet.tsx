@@ -33,8 +33,9 @@ interface ChatAgentSheetProps {
 interface Msg {
   role: "user" | "assistant"
   content: string
-  timings?: { asr_s?: number; llm_s?: number; tts_s?: number; total_s?: number }
+  timings?: { asr_s?: number; llm_s?: number; ttfa_s?: number; total_s?: number }
   echo?: boolean
+  streaming?: boolean
 }
 
 interface AgentMeta {
@@ -47,12 +48,12 @@ interface AgentMeta {
 type VoiceState = "off" | "listening" | "capturing" | "processing" | "speaking"
 
 // --- Voice activity detection tuning (hands-free turn taking) ---
-const VAD_START_RMS = 0.02 // speech begins above this
-const VAD_END_RMS = 0.012 // below this counts as silence
-const VAD_START_MS = 180 // sustained speech to open an utterance
-const VAD_END_MS = 850 // silence that closes an utterance
-const MIN_VOICED_MS = 350 // discard blips shorter than this
-const PRE_ROLL_CHUNKS = 8 // ~0.7s of audio kept before speech onset
+const VAD_START_RMS = 0.02
+const VAD_END_RMS = 0.012
+const VAD_START_MS = 180
+const VAD_END_MS = 850
+const MIN_VOICED_MS = 350
+const PRE_ROLL_CHUNKS = 8 // ~0.7s kept before speech onset
 
 function buildWavBlob(chunks: Float32Array[], sampleRate: number): Blob {
   const total = chunks.reduce((n, c) => n + c.length, 0)
@@ -111,6 +112,12 @@ export function ChatAgentSheet({
   const procRef = useRef<ScriptProcessorNode | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const playerRef = useRef<HTMLAudioElement | null>(null)
+  const abortRef = useRef<AbortController | null>(null)
+
+  // Sequential playback queue for pipelined sentence audio
+  const audioQueueRef = useRef<string[]>([])
+  const playingRef = useRef(false)
+  const streamDoneRef = useRef(true)
 
   // VAD machine state lives in refs: the audio callback fires ~12x/sec
   const modeRef = useRef<VoiceState>("off")
@@ -129,8 +136,7 @@ export function ChatAgentSheet({
     setVoiceState(m)
   }
 
-  // Open: load agent meta + greeting, and pre-warm the speech GPUs so the
-  // first spoken turn doesn't pay a cold start.
+  // Open: load agent meta + greeting; pre-warm the speech GPUs
   useEffect(() => {
     if (!open || !agentId) return
     setMessages([])
@@ -163,7 +169,153 @@ export function ChatAgentSheet({
       .map((m) => ({ role: m.role, content: m.content }))
       .slice(-12)
 
-  // ---------- text chat (works with or without voice mode) ----------
+  // ---------- audio playback queue ----------
+  function enqueueAudio(b64: string) {
+    audioQueueRef.current.push(b64)
+    pumpAudio()
+  }
+
+  function pumpAudio() {
+    if (playingRef.current) return
+    const next = audioQueueRef.current.shift()
+    if (!next) {
+      maybeFinishSpeaking()
+      return
+    }
+    playingRef.current = true
+    if (modeRef.current !== "off") {
+      setMode("speaking")
+      setStatus("Inajibu… (unaweza kumkatiza)")
+    }
+    const audio = new Audio(`data:audio/wav;base64,${next}`)
+    playerRef.current = audio
+    audio.onended = () => {
+      playingRef.current = false
+      pumpAudio()
+    }
+    audio.play().catch(() => {
+      playingRef.current = false
+      pumpAudio()
+    })
+  }
+
+  function maybeFinishSpeaking() {
+    if (
+      streamDoneRef.current &&
+      !playingRef.current &&
+      audioQueueRef.current.length === 0 &&
+      (modeRef.current === "speaking" || modeRef.current === "processing")
+    ) {
+      setMode("listening")
+      setStatus("Nakusikiliza…")
+    }
+  }
+
+  function stopPlayback() {
+    audioQueueRef.current = []
+    playerRef.current?.pause()
+    playingRef.current = false
+  }
+
+  // ---------- streaming turn (shared by text + voice) ----------
+  async function runStream(payload: Record<string, unknown>) {
+    if (!agentId) return
+    abortRef.current?.abort()
+    const ac = new AbortController()
+    abortRef.current = ac
+    streamDoneRef.current = false
+    let assistantStarted = false
+    let asrS: number | undefined
+
+    try {
+      const res = await fetch(`/api/web-agent/${encodeURIComponent(agentId)}/stream`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...payload, history: historyPayload() }),
+        signal: ac.signal,
+      })
+      if (!res.ok || !res.body) {
+        const d = await res.json().catch(() => ({}))
+        throw new Error(d.detail || d.error || `HTTP ${res.status}`)
+      }
+
+      const reader = res.body.getReader()
+      const decoder = new TextDecoder()
+      let buf = ""
+
+      const handle = (evt: Record<string, unknown>) => {
+        if (evt.type === "transcript") {
+          asrS = evt.asr_s as number | undefined
+          setMessages((m) => [...m, { role: "user", content: String(evt.text) }])
+          setStatus("Inafikiria…")
+        } else if (evt.type === "delta") {
+          if (!assistantStarted) {
+            assistantStarted = true
+            setMessages((m) => [
+              ...m,
+              { role: "assistant", content: String(evt.text), streaming: true },
+            ])
+          } else {
+            setMessages((m) => {
+              const copy = [...m]
+              const last = copy[copy.length - 1]
+              if (last?.role === "assistant" && last.streaming) {
+                copy[copy.length - 1] = { ...last, content: last.content + String(evt.text) }
+              }
+              return copy
+            })
+          }
+        } else if (evt.type === "sentence_audio") {
+          if (evt.audio_b64) enqueueAudio(String(evt.audio_b64))
+        } else if (evt.type === "done") {
+          const timings = { ...(evt.timings as Msg["timings"]), asr_s: asrS }
+          setMessages((m) => {
+            const copy = [...m]
+            const last = copy[copy.length - 1]
+            if (last?.role === "assistant" && last.streaming) {
+              copy[copy.length - 1] = {
+                ...last,
+                content: String(evt.reply || last.content),
+                timings,
+                echo: !evt.llm_used,
+                streaming: false,
+              }
+            }
+            return copy
+          })
+          setStatus("")
+        } else if (evt.type === "error") {
+          setStatus(String(evt.error))
+        }
+      }
+
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buf += decoder.decode(value, { stream: true })
+        let nl
+        while ((nl = buf.indexOf("\n")) >= 0) {
+          const line = buf.slice(0, nl).trim()
+          buf = buf.slice(nl + 1)
+          if (!line) continue
+          try {
+            handle(JSON.parse(line))
+          } catch {
+            /* partial line noise */
+          }
+        }
+      }
+    } catch (err) {
+      if (!(err instanceof DOMException && err.name === "AbortError")) {
+        setStatus(err instanceof Error ? err.message : "Error")
+      }
+    } finally {
+      streamDoneRef.current = true
+      if (modeRef.current === "processing") maybeFinishSpeaking()
+    }
+  }
+
+  // ---------- text chat ----------
   async function sendText() {
     const text = input.trim()
     if (!text || busy || !agentId) return
@@ -172,57 +324,10 @@ export function ChatAgentSheet({
     setBusy(true)
     setStatus("Inafikiria…")
     try {
-      const res = await fetch(`/api/web-agent/${encodeURIComponent(agentId)}/chat`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: text, history: historyPayload(), speak: false }),
-      })
-      const d = await res.json()
-      if (!res.ok) throw new Error(d.detail || d.error || `HTTP ${res.status}`)
-      setMessages((m) => [
-        ...m,
-        { role: "assistant", content: d.reply, timings: d.timings, echo: !d.llm_used },
-      ])
-      setStatus("")
-      if (d.reply) speakInBackground(d.reply)
-    } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Error")
+      await runStream({ message: text, speak: true })
     } finally {
       setBusy(false)
     }
-  }
-
-  function playReply(b64: string, onDone?: () => void) {
-    const audio = new Audio(`data:audio/wav;base64,${b64}`)
-    playerRef.current = audio
-    audio.onended = () => onDone?.()
-    audio.play().catch(() => onDone?.())
-  }
-
-  function speakInBackground(text: string) {
-    if (!agentId) return
-    fetch(`/api/web-agent/${encodeURIComponent(agentId)}/speak`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text }),
-    })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (!d?.audio_b64) return
-        if (modeRef.current === "off") {
-          playReply(d.audio_b64)
-        } else {
-          setMode("speaking")
-          setStatus("")
-          playReply(d.audio_b64, () => {
-            if (modeRef.current === "speaking") {
-              setMode("listening")
-              setStatus("Nakusikiliza…")
-            }
-          })
-        }
-      })
-      .catch(() => {})
   }
 
   // ---------- hands-free conversation ----------
@@ -260,8 +365,11 @@ export function ChatAgentSheet({
           if (rms > VAD_START_RMS) speechMsRef.current += chunkMs
           else speechMsRef.current = 0
           if (speechMsRef.current >= VAD_START_MS) {
-            // Barge-in: the user talks over the agent - stop its voice
-            if (mode === "speaking") playerRef.current?.pause()
+            // Barge-in: user talks over the agent - cut playback + stream
+            if (mode === "speaking") {
+              stopPlayback()
+              abortRef.current?.abort()
+            }
             utterRef.current = [...ringRef.current]
             voicedMsRef.current = speechMsRef.current
             silenceMsRef.current = 0
@@ -293,9 +401,9 @@ export function ChatAgentSheet({
       }
 
       source.connect(proc)
-      proc.connect(ctx.destination) // keeps the processor alive; outputs silence
+      proc.connect(ctx.destination) // keeps processor alive; outputs silence
       setMode("listening")
-      setStatus("Nakusikiliza… ongea tu, kama simu / just speak, like a phone call")
+      setStatus("Nakusikiliza… ongea tu, kama simu")
     } catch {
       setStatus("Ruhusu matumizi ya kipaza sauti / allow microphone access")
     }
@@ -303,7 +411,8 @@ export function ChatAgentSheet({
 
   function endConversation() {
     setMode("off")
-    playerRef.current?.pause()
+    abortRef.current?.abort()
+    stopPlayback()
     procRef.current?.disconnect()
     procRef.current = null
     streamRef.current?.getTracks().forEach((t) => t.stop())
@@ -314,40 +423,9 @@ export function ChatAgentSheet({
   }
 
   async function sendUtterance(chunks: Float32Array[], sampleRate: number) {
-    if (!agentId) return
     setStatus("Inasikia…")
-    try {
-      const audio_b64 = await blobToB64(buildWavBlob(chunks, sampleRate))
-      const res = await fetch(`/api/web-agent/${encodeURIComponent(agentId)}/converse`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          audio_b64,
-          mime_type: "audio/wav",
-          history: historyPayload(),
-          speak: false, // text first; the voice streams in via /speak
-        }),
-      })
-      const d = await res.json()
-      if (!res.ok) throw new Error(d.detail || d.error || `HTTP ${res.status}`)
-      if (d.transcript) setMessages((m) => [...m, { role: "user", content: d.transcript }])
-      if (d.reply) {
-        setMessages((m) => [
-          ...m,
-          { role: "assistant", content: d.reply, timings: d.timings, echo: !d.llm_used },
-        ])
-        speakInBackground(d.reply)
-        setStatus("Inajibu…")
-      } else {
-        setStatus(d.error || "Sikukusikia, jaribu tena")
-      }
-    } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Error")
-    } finally {
-      if (modeRef.current === "processing") {
-        setMode("listening")
-      }
-    }
+    const audio_b64 = await blobToB64(buildWavBlob(chunks, sampleRate))
+    await runStream({ audio_b64, mime_type: "audio/wav", speak: true })
   }
 
   const orbClass =
@@ -405,8 +483,13 @@ export function ChatAgentSheet({
                     : "bg-slate-100 text-slate-800 rounded-bl-md"
                 }`}
               >
-                <p className="whitespace-pre-wrap">{m.content}</p>
-                {m.role === "assistant" && (m.timings || m.echo) && (
+                <p className="whitespace-pre-wrap">
+                  {m.content}
+                  {m.streaming && (
+                    <span className="inline-block w-1.5 h-4 ml-0.5 bg-slate-400 animate-pulse align-middle" />
+                  )}
+                </p>
+                {m.role === "assistant" && !m.streaming && (m.timings || m.echo) && (
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
                     {m.echo && (
                       <span className="rounded-full bg-amber-100 text-amber-700 px-2 py-0.5 text-[10px]">
@@ -419,8 +502,8 @@ export function ChatAgentSheet({
                     {m.timings?.llm_s != null && (
                       <Chip icon={Bot} label={`LLM ${m.timings.llm_s.toFixed(1)}s`} />
                     )}
-                    {m.timings?.tts_s != null && (
-                      <Chip icon={Volume2} label={`TTS ${m.timings.tts_s.toFixed(1)}s`} />
+                    {m.timings?.ttfa_s != null && (
+                      <Chip icon={Volume2} label={`sauti ${m.timings.ttfa_s.toFixed(1)}s`} />
                     )}
                     {m.timings?.total_s != null && (
                       <Chip icon={Zap} label={`${m.timings.total_s.toFixed(1)}s`} />
@@ -470,7 +553,7 @@ export function ChatAgentSheet({
                 {voiceState === "listening" && "Nakusikiliza…"}
                 {voiceState === "capturing" && "Ongea…"}
                 {voiceState === "processing" && "Inafikiria…"}
-                {voiceState === "speaking" && "Inajibu… (unaweza kumkatiza)"}
+                {voiceState === "speaking" && "Inajibu…"}
               </div>
               <Button
                 type="button"

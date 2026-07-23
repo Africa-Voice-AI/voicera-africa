@@ -8,7 +8,6 @@ import { Input } from "@/components/ui/input"
 import { Eye, EyeOff, Mail, Lock, User, Building2, Loader2, Check } from "lucide-react"
 import { AnimatePresence, motion } from "framer-motion"
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
 
 export default function SignupPage() {
   const router = useRouter()
@@ -34,7 +33,7 @@ export default function SignupPage() {
     setError("")
 
     try {
-      const response = await fetch(`${API_BASE_URL}/api/v1/users/signup`, {
+      const response = await fetch(`/api/signup`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -88,7 +87,7 @@ export default function SignupPage() {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ type: "spring", stiffness: 70, damping: 14, delay: 0.35 }}
               >
-                India's open Voice AI infrastructure for population-scale impact
+                Africa's open Voice AI infrastructure for population-scale impact
               </motion.p>
               
               <motion.div

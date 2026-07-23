@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Eye, EyeOff, Lock, Loader2, Check, CheckCircle2, ArrowLeft } from "lucide-react"
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
 
 function ResetPasswordForm() {
   const router = useRouter()
@@ -44,7 +43,7 @@ function ResetPasswordForm() {
     setError("")
 
     try {
-      const response = await fetch(`${API_BASE_URL}/api/v1/users/reset-password`, {
+      const response = await fetch(`/api/reset-password`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

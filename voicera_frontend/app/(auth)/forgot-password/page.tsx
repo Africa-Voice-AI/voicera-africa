@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Mail, Loader2, ArrowLeft, CheckCircle2 } from "lucide-react"
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
 
 export default function ForgotPasswordPage() {
   const [isLoading, setIsLoading] = useState(false)
@@ -20,7 +19,7 @@ export default function ForgotPasswordPage() {
     setError("")
 
     try {
-      const response = await fetch(`${API_BASE_URL}/api/v1/users/forgot-password`, {
+      const response = await fetch(`/api/forgot-password`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

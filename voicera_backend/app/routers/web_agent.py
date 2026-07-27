@@ -262,7 +262,11 @@ def stream_turn(agent_id: str, request: StreamRequest):
         org_id = config.get("org_id")
         api_key = integration_service.get_openai_api_key_for_org(org_id) if org_id else None
 
-        executor = concurrent.futures.ThreadPoolExecutor(max_workers=2)
+        # Serialize synthesis: the GPU processes concurrent requests by sharing
+        # capacity, so overlapping sentence 2 with sentence 1 delays the first
+        # audio - which is the only latency the user actually feels. Generation
+        # runs at ~1x realtime, so later sentences still keep up with playback.
+        executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
         futures: List[concurrent.futures.Future] = []
         emitted = 0
         first_audio_s: Optional[float] = None
@@ -330,9 +334,17 @@ def stream_turn(agent_id: str, request: StreamRequest):
                     reply += delta
                     sentence_buf += delta
                     yield ev({"type": "delta", "text": delta})
-                    # Pipeline TTS: synthesize each sentence as soon as it completes
+                    # Pipeline TTS: synthesize each sentence as soon as it
+                    # completes. For the FIRST utterance also break at a clause
+                    # boundary (comma/colon) so speech starts on a short phrase
+                    # instead of waiting for a whole sentence - TTS time scales
+                    # with length, so this is the biggest cut to time-to-voice.
                     while request.speak:
-                        match = re.search(r"^(.+?[.!?])(\s+)", sentence_buf, flags=re.S)
+                        pattern = (
+                            r"^(.{12,}?[,;:.!?])(\s+)" if not futures
+                            else r"^(.+?[.!?])(\s+)"
+                        )
+                        match = re.search(pattern, sentence_buf, flags=re.S)
                         if not match:
                             break
                         sentence = match.group(1).strip()

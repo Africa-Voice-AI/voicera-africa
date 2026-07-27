@@ -331,6 +331,21 @@ class SautiTTS:
         path = os.environ.get("SAUTI_TTS_REF_AUDIO", REFERENCE_AUDIO)
         return path if Path(path).exists() else None
 
+    def _set_seed(self, seed: int = 42):
+        """VoxCPM cloning is stochastic: unseeded, every call re-rolls the
+        timbre, so consecutive sentences sound like different speakers. Pinning
+        the seed keeps one consistent voice per reference."""
+        import random
+
+        import numpy as np
+        import torch
+
+        random.seed(seed)
+        np.random.seed(seed)
+        torch.manual_seed(seed)
+        if torch.cuda.is_available():
+            torch.cuda.manual_seed_all(seed)
+
     def _gen_kwargs(self, text: str, speaker: str) -> dict:
         reference = self._reference_audio(speaker)
         if not reference:
@@ -374,6 +389,7 @@ class SautiTTS:
         Uses VoxCPM's native streaming generator so playback can start long
         before the sentence has finished synthesizing.
         """
+        self._set_seed()
         for chunk in self.model._generate(streaming=True, **self._gen_kwargs(text, speaker)):
             out = self._to_output_sr(chunk)
             if len(out):
@@ -383,6 +399,7 @@ class SautiTTS:
         """Synthesize text into a float32 waveform at self.sample_rate."""
         import numpy as np
 
+        self._set_seed()
         wav = self._to_output_sr(self.model.generate(**self._gen_kwargs(text, speaker)))
         if not len(wav):
             raise RuntimeError("VoxCPM generated no audio")

@@ -1,6 +1,37 @@
-# VoicERA Mono Repository
+# VoicERA Africa
 
-A complete voice AI building block with telephony integration, featuring real-time speech-to-text, text-to-speech, and LLM-powered conversational agents.
+Africa's open voice AI platform: build, configure, and talk to **Swahili voice
+agents** — in the browser or over the phone. Real-time Sauti speech models
+(Msingi AI) on GPU, LLM-powered personas per agent, and a full management
+dashboard.
+
+**Highlights**
+
+- 🎙️ **Talk to Agent** — every agent card in the dashboard opens a hands-free
+  voice conversation (browser VAD turn-taking, barge-in, live typing, streamed
+  per-sentence speech) plus text chat. No phone number needed.
+- 🗣️ **Sauti Swahili speech stack** on Modal GPUs: `msingiai/sauti-asr` (STT)
+  and `msingiai/sauti-tts-swahili-voxcpm` (VoxCPM2 full SFT — plain-Swahili
+  CER 0.007) with zero-shot voice cloning (female/male reference voices) and
+  Swahili number/currency normalization.
+- ⚡ **Streaming pipeline** like modern voice modes: ASR → LLM token deltas →
+  per-sentence TTS, pipelined so the agent starts speaking while it is still
+  thinking. See [WEB_AGENT_API.md](WEB_AGENT_API.md).
+- 📞 **Africa's Talking telephony** — Record/Play conversation loop for real
+  Kenyan/Tanzanian/Ugandan numbers (`voice_2_voice_server/api/africastalking.py`),
+  alongside the original Vobiz streaming pipeline and a Jambonz bridge.
+- ☁️ **One-click cloud deploy**: [render.yaml](render.yaml) blueprint
+  (backend + frontend + voice server on Render) + MongoDB Atlas + Modal GPUs.
+
+**Documentation map**
+
+| Doc | Covers |
+|---|---|
+| [WEB_AGENT_API.md](WEB_AGENT_API.md) | HTTP API to converse with agents (streaming NDJSON, chat, voice, TTS) |
+| [MODAL_DEPLOYMENT.md](MODAL_DEPLOYMENT.md) | GPU speech services on Modal: deploy, voices, secrets, telephony wire-up |
+| [render.yaml](render.yaml) | Render blueprint + the env vars each service needs (comments inside) |
+| [VOIP_SETUP.md](VOIP_SETUP.md) | Legacy VoIP/Vobiz setup |
+| This file | Local development, Docker services, Makefile |
 
 ## Architecture Overview
 
@@ -41,8 +72,25 @@ A complete voice AI building block with telephony integration, featuring real-ti
 | `voice_server` | 7860 | Real-time voice processing with Pipecat |
 | `mongodb` | 27017 | Primary database |
 | `minio` | 9000/9001 | Object storage for recordings & transcripts |
-| `swahili_stt_server` | 8001 | Swahili ASR plugin for the Msingi-compatible STT interface |
-| `swahili_tts_server` | 8002 | Swahili TTS plugin for the Msingi-compatible TTS interface |
+| `swahili_stt_server` | 8001 | Local Swahili ASR (`msingiai/sauti-asr`), Msingi-compatible STT interface |
+| `swahili_tts_server` | 8002 | Local Swahili TTS, Msingi-compatible TTS interface |
+
+> In production the STT/TTS run on Modal GPUs instead of these local servers —
+> the interfaces are identical, so `MSINGI_STT_URL` / `MSINGI_TTS_URL` simply
+> point at the Modal endpoints (see [MODAL_DEPLOYMENT.md](MODAL_DEPLOYMENT.md)).
+
+### Africa's Talking (real phone numbers)
+
+Set `AT_USERNAME`, `AT_API_KEY`, `AT_CALLER_ID` in `voice_2_voice_server/.env`
+and point your Africa's Talking number's voice callback at:
+
+```
+https://<voice-server-host>/at/answer?agent_id=<agent_id>
+```
+
+The call runs as a Record/Play loop through the same agent config, Sauti
+speech services, and per-org OpenAI key as every other channel. Outbound calls:
+`POST /at/call` with `{"to": "+2547...", "agent_id": "..."}`.
 
 ---
 

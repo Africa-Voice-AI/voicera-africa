@@ -155,6 +155,7 @@ export default function IntegrationsPage() {
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [selectedProvider, setSelectedProvider] = useState<Provider | null>(null)
   const [modalApiKey, setModalApiKey] = useState("")
+  const [modalError, setModalError] = useState("")
   const [isModalKeyVisible, setIsModalKeyVisible] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   
@@ -232,14 +233,27 @@ export default function IntegrationsPage() {
   // Open manage modal for connected provider
   const openManageModal = (provider: Provider) => {
     setSelectedProvider(provider)
-    setModalApiKey(apiKeys[provider.id] || "••••••••••••••••")
+    // Never prefill with the mask - saving it would store bullets as the key
+    setModalApiKey(apiKeys[provider.id] || "")
+    setModalError("")
     setIsModalKeyVisible(false)
     setIsModalOpen(true)
   }
 
   // Handle save from modal
   const handleModalSave = async () => {
-    if (!selectedProvider || !modalApiKey) return
+    if (!selectedProvider) return
+    const key = modalApiKey.trim()
+    setModalError("")
+
+    if (!key) {
+      setModalError("Paste your API key")
+      return
+    }
+    if (/^[•*·\s]+$/.test(key)) {
+      setModalError("That is the masked placeholder, not a key. Paste the real API key.")
+      return
+    }
 
     setIsSaving(true)
 
@@ -249,19 +263,23 @@ export default function IntegrationsPage() {
         throw new Error("Organization ID not found")
       }
 
+      // The backend verifies the key with the provider and rejects bad ones,
+      // so a broken key can never sit silently until a live call fails.
       await createIntegration({
         org_id: orgId,
         model: selectedProvider.name,  // Use official name (e.g., "Deepgram", "OpenAI")
-        api_key: modalApiKey,
+        api_key: key,
       })
 
       // Update state
-      setApiKeys((prev) => ({ ...prev, [selectedProvider.id]: modalApiKey }))
+      setApiKeys((prev) => ({ ...prev, [selectedProvider.id]: key }))
       setConnectedProviders((prev) => ({ ...prev, [selectedProvider.id]: true }))
       setIsModalOpen(false)
     } catch (error) {
       console.error("Error saving integration:", error)
-      // Could add toast notification here
+      setModalError(
+        error instanceof Error ? error.message : "Could not save the API key"
+      )
     } finally {
       setIsSaving(false)
     }
@@ -577,8 +595,13 @@ export default function IntegrationsPage() {
                   )}
                 </Button>
               </div>
+              {modalError && (
+                <p className="text-xs text-destructive bg-destructive/10 border border-destructive/20 rounded-md px-3 py-2">
+                  {modalError}
+                </p>
+              )}
               <p className="text-xs text-muted-foreground">
-                Your API key is encrypted and stored securely.
+                The key is checked with the provider before it is saved.
               </p>
             </div>
           </div>

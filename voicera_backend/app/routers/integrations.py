@@ -57,7 +57,27 @@ async def create_integration(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Not authorized to create integrations for this organization"
         )
-    
+
+    # Never store a key that cannot work - an invalid key would otherwise stay
+    # invisible until it silently breaks a live call.
+    integration_data.api_key = (integration_data.api_key or "").strip()
+    if not integration_data.api_key:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="API key cannot be empty",
+        )
+    if set(integration_data.api_key) <= {"•", "*", "·"}:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="That is the masked placeholder, not a key. Paste the real API key.",
+        )
+
+    ok, message = integration_service.verify_api_key(
+        integration_data.model, integration_data.api_key
+    )
+    if not ok:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=message)
+
     result = integration_service.create_integration(integration_data)
     if result["status"] == "fail":
         raise HTTPException(

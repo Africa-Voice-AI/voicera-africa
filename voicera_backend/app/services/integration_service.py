@@ -10,6 +10,50 @@ import logging
 logger = logging.getLogger(__name__)
 
 
+def verify_api_key(model: str, api_key: str) -> tuple:
+    """Check a key actually works before storing it.
+
+    Returns (ok, message). Providers we can't check cheaply are accepted as-is
+    rather than blocked.
+    """
+    provider = (model or "").strip().lower()
+    key = (api_key or "").strip()
+
+    if provider in ("openai", "azurefoundry", "deepseek"):
+        try:
+            import httpx
+
+            base = "https://api.openai.com/v1"
+            if provider == "deepseek":
+                base = "https://api.deepseek.com/v1"
+            response = httpx.get(
+                f"{base}/models",
+                headers={"Authorization": f"Bearer {key}"},
+                timeout=20.0,
+            )
+            if response.status_code == 200:
+                return True, "Key verified"
+            if response.status_code in (401, 403):
+                detail = ""
+                try:
+                    detail = response.json().get("error", {}).get("message", "")
+                except Exception:
+                    pass
+                return False, (
+                    f"{model} rejected this key ({response.status_code}). "
+                    f"{detail or 'Check it was copied in full and the account has billing enabled.'}"
+                )
+            if response.status_code == 429:
+                # Authenticated but rate limited / no quota - the key itself is real
+                return True, "Key verified (rate limited)"
+            return True, f"Could not fully verify (HTTP {response.status_code}); stored anyway"
+        except Exception as exc:  # network trouble shouldn't block saving
+            logger.warning(f"Key verification for {model} could not run: {exc}")
+            return True, "Could not reach provider to verify; stored anyway"
+
+    return True, "Stored"
+
+
 def create_integration(integration_data: IntegrationCreate) -> Dict[str, Any]:
     """
     Create or update an integration for a given org and model.

@@ -11,7 +11,7 @@ One Modal app, `voicera-s2s` (defined in [`modal_speech_to_speech.py`](modal_spe
 | Component | Hardware | Model | Interface |
 |---|---|---|---|
 | `SautiASR` | A10G GPU | `msingiai/sauti-asr` | `POST /transcribe` (Msingi-compatible), `GET /health` |
-| `SautiTTS` | A10G GPU | `msingiai/sauti_tts_v2` (Chatterbox Swahili LoRA) | `POST /tts/stream` (NDJSON, Msingi-compatible), `POST /tts` (WAV), `GET /health` |
+| `SautiTTS` | A10G GPU | `msingiai/sauti-tts-swahili-voxcpm` (VoxCPM2 full SFT) | `POST /tts/stream` (NDJSON, Msingi-compatible), `POST /tts` (WAV), `GET /health` |
 | `demo` | CPU | — | Browser demo page at `/`, `POST /api/converse`, `GET /api/health` |
 
 The ASR and TTS endpoints use the **same REST contracts** as the local
@@ -54,8 +54,10 @@ Secrets in the Modal workspace:
 modal deploy modal_speech_to_speech.py
 ```
 
-The first deploy builds a large image (Chatterbox base model is baked in) and can take
-10–20 minutes. Subsequent deploys reuse the cached image.
+The first deploy builds the images and can take 10–20 minutes; subsequent deploys reuse
+the cache. The TTS weights (~9.5 GB) download once into the `hf-hub-cache` volume, then
+each cold container loads them in ~170 s — the TTS service therefore stays warm for 20
+minutes after the last request.
 
 Deployed URLs (workspace `korir`):
 
@@ -73,7 +75,10 @@ modal run modal_speech_to_speech.py::run_smoke
 
 ## Voice cloning reference (optional)
 
-By default the TTS uses the Chatterbox built-in voice. For a Swahili voice, upload a
+VoxCPM is zero-shot voice cloning and **requires** a reference clip — timbre comes
+entirely from it, so it is the main quality lever. Use ~5 s of clean, single-speaker
+Swahili speech, and vet it for artefacts (a truncated tail can inject artefacts into
+every output). Upload a
 short (5–15 s) clean reference recording:
 
 ```bash

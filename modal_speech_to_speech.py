@@ -48,7 +48,17 @@ BASE_MODEL_DIR = f"{TOOLKIT_DIR}/pretrained_models"
 REFERENCE_AUDIO = "/assets/reference.wav"
 
 ASR_MODEL_ID = os.environ.get("SAUTI_ASR_MODEL_ID", "msingiai/sauti-asr")
-TTS_MODEL_ID = os.environ.get("SAUTI_TTS_MODEL_ID", "msingiai/sauti_tts_v2")
+# VoxCPM2 full SFT - best Swahili TTS in the Msingi bake-off
+# (plain-SW CER 0.007 vs 0.022 for the previous Chatterbox LoRA).
+TTS_MODEL_ID = os.environ.get("SAUTI_TTS_MODEL_ID", "msingiai/sauti-tts-swahili-voxcpm")
+
+# VoxCPM generation settings (see the model card)
+VOXCPM_CFG = float(os.environ.get("VOXCPM_CFG", "2.0"))
+VOXCPM_TIMESTEPS = int(os.environ.get("VOXCPM_TIMESTEPS", "10"))
+# Model emits 48 kHz; serve 24 kHz to halve payload size on mobile networks
+# (speech has no meaningful energy above 12 kHz).
+TTS_NATIVE_SR = 48000
+TTS_OUTPUT_SR = int(os.environ.get("SAUTI_TTS_OUTPUT_SR", "24000"))
 
 TARGET_SAMPLE_RATE = 16000
 MIN_SAMPLES = 1600
@@ -148,6 +158,22 @@ gpu_image = (
     .run_commands(
         f"git clone --depth 1 https://github.com/gokhaneraslan/chatterbox-finetuning.git {TOOLKIT_DIR}",
         f"cd {TOOLKIT_DIR} && python setup.py",
+    )
+    .env({"HF_HOME": HF_HOME})
+)
+
+# TTS image: VoxCPM2 Swahili (msingiai/sauti-tts-swahili-voxcpm). Kept separate
+# from the ASR/Chatterbox image so their pinned torch stacks can't conflict.
+voxcpm_image = (
+    modal.Image.debian_slim(python_version="3.11")
+    .apt_install("ffmpeg", "git", "libsndfile1")
+    .pip_install(
+        "voxcpm",
+        "fastapi[standard]",
+        "huggingface-hub>=0.24,<1",
+        "numpy>=1.26,<3",
+        "scipy",
+        "soundfile>=0.12",
     )
     .env({"HF_HOME": HF_HOME})
 )
@@ -269,10 +295,12 @@ class SautiASR:
 
 
 @app.cls(
-    image=gpu_image,
+    image=voxcpm_image,
     gpu="A10G",
     timeout=600,
-    scaledown_window=600,
+    # VoxCPM takes ~170s to load (9.5 GB); stay warm longer so a pause in the
+    # conversation doesn't cost a cold start.
+    scaledown_window=1200,
     secrets=[hf_secret],
     volumes={HF_HOME: hf_cache_volume, "/assets": assets_volume},
 )
@@ -280,60 +308,14 @@ class SautiASR:
 class SautiTTS:
     @modal.enter()
     def load(self):
-        import sys
-
         import torch
-        from huggingface_hub import snapshot_download
-        from peft import PeftModel
+        from voxcpm import VoxCPM
 
         _export_hf_token()
-        if TOOLKIT_DIR not in sys.path:
-            sys.path.insert(0, TOOLKIT_DIR)
-
-        from src.chatterbox_.models.t3.t3 import T3
-        from src.chatterbox_.tts import ChatterboxTTS
-        from src.config import TrainConfig
-        from src.model import resize_and_load_t3_weights
-
-        cfg = TrainConfig()
-        if cfg.is_turbo:
-            raise RuntimeError("sauti_tts_v2 requires Chatterbox standard mode, not turbo mode")
-
-        adapter_root = Path(
-            snapshot_download(repo_id=TTS_MODEL_ID, allow_patterns=["new_lang_adapter/*"])
-        )
-        adapter_dir = adapter_root / "new_lang_adapter"
-        device = "cuda" if torch.cuda.is_available() else "cpu"
-
-        temp_engine = ChatterboxTTS.from_local(BASE_MODEL_DIR, device="cpu")
-        pretrained_state = temp_engine.t3.state_dict()
-        t3_config = temp_engine.t3.hp
-        t3_config.text_tokens_dict_size = cfg.new_vocab_size
-        if hasattr(t3_config, "use_cache"):
-            t3_config.use_cache = False
-
-        new_t3 = T3(hp=t3_config)
-        new_t3 = resize_and_load_t3_weights(new_t3, pretrained_state)
-        del temp_engine
-        del pretrained_state
-
-        engine = ChatterboxTTS.from_local(BASE_MODEL_DIR, device="cpu")
-        engine.t3 = new_t3
-        engine.t3 = PeftModel.from_pretrained(engine.t3, str(adapter_dir), is_trainable=False)
-        engine.t3.to(device).eval()
-        engine.s3gen.to(device).eval()
-        engine.ve.to(device).eval()
-        engine.device = device
-        # Built-in default voice conditionals load on CPU; move them so the
-        # no-reference-audio path runs on the GPU too.
-        conds = getattr(engine, "conds", None)
-        if conds is not None:
-            engine.conds = conds.to(device)
-
-        self.engine = engine
-        self.device = device
-        self.sample_rate = getattr(engine, "sr", 24000)
-        print(f"Sauti TTS V2 ready on {device}, sample_rate={self.sample_rate}")
+        self.model = VoxCPM.from_pretrained(TTS_MODEL_ID, load_denoiser=False)
+        self.device = "cuda" if torch.cuda.is_available() else "cpu"
+        self.sample_rate = TTS_OUTPUT_SR
+        print(f"Sauti TTS (VoxCPM2 Swahili) ready on {self.device}, out_sr={self.sample_rate}")
 
     def _reference_audio(self, speaker: str = "default") -> str | None:
         # Named voices map to reference_<speaker>.wav on the assets volume
@@ -345,44 +327,45 @@ class SautiTTS:
         path = os.environ.get("SAUTI_TTS_REF_AUDIO", REFERENCE_AUDIO)
         return path if Path(path).exists() else None
 
-    def _set_seed(self, seed: int = 42):
-        import random
-
-        import numpy as np
-        import torch
-
-        random.seed(seed)
-        np.random.seed(seed)
-        torch.manual_seed(seed)
-        if torch.cuda.is_available():
-            torch.cuda.manual_seed_all(seed)
-
     def _generate_waveform(self, text: str, speaker: str = "default"):
         """Synthesize text into a float32 waveform at self.sample_rate."""
         import numpy as np
 
-        from src.utils import trim_silence_with_vad
-
-        self._set_seed()
         text = normalize_swahili_text(text)
         reference = self._reference_audio(speaker)
-        chunks = []
-        pause = np.zeros(int(self.sample_rate * 0.2), dtype=np.float32)
-        for sentence in [s for s in re.split(r"(?<=[.?!])\s+", text.strip()) if s.strip()]:
-            kwargs = {"temperature": 0.8, "repetition_penalty": 1.2}
-            if reference:
-                kwargs["audio_prompt_path"] = reference
-            wav_tensor = self.engine.generate(text=sentence, **kwargs)
-            if isinstance(wav_tensor, tuple):
-                wav_tensor = wav_tensor[0]
-            wav_np = wav_tensor.squeeze().detach().cpu().numpy()
-            wav_np = trim_silence_with_vad(wav_np, self.sample_rate)
-            if len(wav_np):
-                chunks.append(wav_np.astype(np.float32))
-                chunks.append(pause)
-        if not chunks:
-            raise RuntimeError("Sauti TTS V2 generated no audio")
-        return np.concatenate(chunks)
+        if not reference:
+            raise RuntimeError(
+                "VoxCPM needs a reference clip: upload one to the sauti-demo-assets "
+                "volume as reference.wav (or reference_<speaker>.wav)"
+            )
+
+        # IMPORTANT (model card): pass reference_wav_path ONLY. Adding
+        # prompt_wav_path/prompt_text makes VoxCPM generate prompt+target as one
+        # sequence and splice it, which leaves an audible click and corrupts
+        # words near the splice.
+        wav = self.model.generate(
+            text=text,
+            reference_wav_path=reference,
+            cfg_value=VOXCPM_CFG,
+            inference_timesteps=VOXCPM_TIMESTEPS,
+            normalize=True,
+            denoise=False,
+            retry_badcase=False,  # low-latency serving; retries are for batch jobs
+        )
+        wav = np.asarray(wav, dtype=np.float32).squeeze()
+        if wav.ndim > 1:
+            wav = wav.mean(axis=0)
+        if not len(wav):
+            raise RuntimeError("VoxCPM generated no audio")
+
+        if TTS_OUTPUT_SR != TTS_NATIVE_SR:
+            from math import gcd
+
+            from scipy.signal import resample_poly
+
+            g = gcd(TTS_OUTPUT_SR, TTS_NATIVE_SR)
+            wav = resample_poly(wav, TTS_OUTPUT_SR // g, TTS_NATIVE_SR // g).astype(np.float32)
+        return wav
 
     @modal.method()
     def synthesize(self, text: str, speaker: str = "default") -> dict:
@@ -469,7 +452,7 @@ class SautiTTS:
                 "device": str(self.device),
                 "sample_rate": self.sample_rate,
                 "model": TTS_MODEL_ID,
-                "base_model": "ResembleAI/chatterbox",
+                "base_model": "VoxCPM2 (full SFT)",
                 "has_reference_audio": self._reference_audio() is not None,
                 "voices": sorted(
                     ["default"]

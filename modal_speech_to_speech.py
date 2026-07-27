@@ -55,6 +55,10 @@ TTS_MODEL_ID = os.environ.get("SAUTI_TTS_MODEL_ID", "msingiai/sauti-tts-swahili-
 # VoxCPM generation settings (see the model card)
 VOXCPM_CFG = float(os.environ.get("VOXCPM_CFG", "2.0"))
 VOXCPM_TIMESTEPS = int(os.environ.get("VOXCPM_TIMESTEPS", "10"))
+# Bound runaway generation. The default (4096 patches) allows ~10 min of audio;
+# a conversational sentence needs a small fraction of that, so cap it to keep a
+# pathological case from stalling the conversation.
+VOXCPM_MAX_LEN = int(os.environ.get("VOXCPM_MAX_LEN", "800"))
 # Model emits 48 kHz; serve 24 kHz to halve payload size on mobile networks
 # (speech has no meaningful energy above 12 kHz).
 TTS_NATIVE_SR = 48000
@@ -327,38 +331,35 @@ class SautiTTS:
         path = os.environ.get("SAUTI_TTS_REF_AUDIO", REFERENCE_AUDIO)
         return path if Path(path).exists() else None
 
-    def _generate_waveform(self, text: str, speaker: str = "default"):
-        """Synthesize text into a float32 waveform at self.sample_rate."""
-        import numpy as np
-
-        text = normalize_swahili_text(text)
+    def _gen_kwargs(self, text: str, speaker: str) -> dict:
         reference = self._reference_audio(speaker)
         if not reference:
             raise RuntimeError(
                 "VoxCPM needs a reference clip: upload one to the sauti-demo-assets "
                 "volume as reference.wav (or reference_<speaker>.wav)"
             )
-
         # IMPORTANT (model card): pass reference_wav_path ONLY. Adding
         # prompt_wav_path/prompt_text makes VoxCPM generate prompt+target as one
         # sequence and splice it, which leaves an audible click and corrupts
         # words near the splice.
-        wav = self.model.generate(
-            text=text,
-            reference_wav_path=reference,
-            cfg_value=VOXCPM_CFG,
-            inference_timesteps=VOXCPM_TIMESTEPS,
-            normalize=True,
-            denoise=False,
-            retry_badcase=False,  # low-latency serving; retries are for batch jobs
-        )
+        return {
+            "text": normalize_swahili_text(text),
+            "reference_wav_path": reference,
+            "cfg_value": VOXCPM_CFG,
+            "inference_timesteps": VOXCPM_TIMESTEPS,
+            "max_len": VOXCPM_MAX_LEN,
+            "normalize": True,
+            "denoise": False,
+            "retry_badcase": False,  # low-latency serving; retries are for batch jobs
+        }
+
+    def _to_output_sr(self, wav):
+        import numpy as np
+
         wav = np.asarray(wav, dtype=np.float32).squeeze()
         if wav.ndim > 1:
             wav = wav.mean(axis=0)
-        if not len(wav):
-            raise RuntimeError("VoxCPM generated no audio")
-
-        if TTS_OUTPUT_SR != TTS_NATIVE_SR:
+        if TTS_OUTPUT_SR != TTS_NATIVE_SR and len(wav):
             from math import gcd
 
             from scipy.signal import resample_poly
@@ -366,6 +367,26 @@ class SautiTTS:
             g = gcd(TTS_OUTPUT_SR, TTS_NATIVE_SR)
             wav = resample_poly(wav, TTS_OUTPUT_SR // g, TTS_NATIVE_SR // g).astype(np.float32)
         return wav
+
+    def _stream_waveform(self, text: str, speaker: str = "default"):
+        """Yield audio chunks at self.sample_rate as VoxCPM generates them.
+
+        Uses VoxCPM's native streaming generator so playback can start long
+        before the sentence has finished synthesizing.
+        """
+        for chunk in self.model._generate(streaming=True, **self._gen_kwargs(text, speaker)):
+            out = self._to_output_sr(chunk)
+            if len(out):
+                yield out
+
+    def _generate_waveform(self, text: str, speaker: str = "default"):
+        """Synthesize text into a float32 waveform at self.sample_rate."""
+        import numpy as np
+
+        wav = self._to_output_sr(self.model.generate(**self._gen_kwargs(text, speaker)))
+        if not len(wav):
+            raise RuntimeError("VoxCPM generated no audio")
+        return np.asarray(wav, dtype=np.float32)
 
     @modal.method()
     def synthesize(self, text: str, speaker: str = "default") -> dict:
@@ -404,27 +425,52 @@ class SautiTTS:
 
         @api.post("/tts/stream")
         async def stream_tts(request: Request, tts_request: TTSRequest):
+            """NDJSON audio chunks emitted as VoxCPM generates them, so playback
+            can start well before the sentence finishes synthesizing."""
             if not tts_request.text.strip():
                 raise HTTPException(status_code=400, detail="Text cannot be empty")
-            waveform = await _waveform(tts_request.text, tts_request.speaker)
+
+            loop = asyncio.get_event_loop()
+
+            def encode(chunk) -> str:
+                audio_int16 = (np.clip(chunk, -1.0, 1.0) * 32767).astype(np.int16)
+                return (
+                    json.dumps(
+                        {
+                            "audio": base64.b64encode(audio_int16.tobytes()).decode("utf-8"),
+                            "sample_rate": self.sample_rate,
+                            "samples": len(chunk),
+                        }
+                    )
+                    + "\n"
+                )
 
             async def chunker():
-                chunk_size = max(1, int(self.sample_rate * tts_request.play_steps_in_s))
-                for start in range(0, len(waveform), chunk_size):
+                queue: asyncio.Queue = asyncio.Queue()
+                SENTINEL = object()
+
+                def produce():
+                    try:
+                        for chunk in self._stream_waveform(
+                            tts_request.text, tts_request.speaker
+                        ):
+                            loop.call_soon_threadsafe(queue.put_nowait, chunk)
+                    except Exception as exc:  # surface generation failures to the client
+                        loop.call_soon_threadsafe(queue.put_nowait, exc)
+                    finally:
+                        loop.call_soon_threadsafe(queue.put_nowait, SENTINEL)
+
+                loop.run_in_executor(None, produce)
+                while True:
+                    item = await queue.get()
+                    if item is SENTINEL:
+                        break
+                    if isinstance(item, Exception):
+                        yield json.dumps({"error": str(item)}) + "\n"
+                        return
                     if await request.is_disconnected():
                         return
-                    chunk = waveform[start : start + chunk_size]
-                    audio_int16 = (np.clip(chunk, -1.0, 1.0) * 32767).astype(np.int16)
-                    yield (
-                        json.dumps(
-                            {
-                                "audio": base64.b64encode(audio_int16.tobytes()).decode("utf-8"),
-                                "sample_rate": self.sample_rate,
-                                "samples": len(chunk),
-                            }
-                        )
-                        + "\n"
-                    )
+                    yield encode(item)
                 yield json.dumps({"done": True}) + "\n"
 
             return StreamingResponse(

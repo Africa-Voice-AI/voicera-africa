@@ -11,7 +11,7 @@ One Modal app, `voicera-s2s` (defined in [`modal_speech_to_speech.py`](modal_spe
 | Component | Hardware | Model | Interface |
 |---|---|---|---|
 | `SautiASR` | A10G GPU | `msingiai/sauti-asr` | `POST /transcribe` (Msingi-compatible), `GET /health` |
-| `SautiTTS` | A10G GPU | `msingiai/sauti-tts-swahili-voxcpm` (VoxCPM2 full SFT) | `POST /tts/stream` (NDJSON, Msingi-compatible), `POST /tts` (WAV), `GET /health` |
+| `SautiTTS` | A10G GPU | `msingiai/sauti-tts-swahili-voxcpm` (VoxCPM2 full SFT, trained on CINECA Leonardo — 4× A100-64GB, ~500h Swahili corpus) | `POST /tts/stream` (NDJSON, Msingi-compatible), `POST /tts` (WAV), `GET /health` |
 | `demo` | CPU | — | Browser demo page at `/`, `POST /api/converse`, `GET /api/health` |
 
 The ASR and TTS endpoints use the **same REST contracts** as the local

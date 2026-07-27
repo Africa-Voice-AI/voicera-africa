@@ -11,9 +11,11 @@ dashboard.
   voice conversation (browser VAD turn-taking, barge-in, live typing, streamed
   per-sentence speech) plus text chat. No phone number needed.
 - 🗣️ **Sauti Swahili speech stack** on Modal GPUs: `msingiai/sauti-asr` (STT)
-  and `msingiai/sauti-tts-swahili-voxcpm` (VoxCPM2 full SFT — plain-Swahili
-  CER 0.007) with zero-shot voice cloning (female/male reference voices) and
-  Swahili number/currency normalization.
+  and `msingiai/sauti-tts-swahili-voxcpm` — a full supervised fine-tune of
+  VoxCPM2 on a ~500-hour Swahili corpus, **trained on the CINECA Leonardo
+  supercomputer** (4× A100-64GB, see [CINECA_FINETUNING_GUIDE.md](CINECA_FINETUNING_GUIDE.md)) —
+  plain-Swahili CER 0.007, zero-shot voice cloning (female/male reference
+  voices), and Swahili number/currency normalization.
 - ⚡ **Streaming pipeline** like modern voice modes: ASR → LLM token deltas →
   per-sentence TTS, pipelined so the agent starts speaking while it is still
   thinking. See [WEB_AGENT_API.md](WEB_AGENT_API.md).

@@ -1,10 +1,24 @@
 # Swahili TTS Dialect Coverage Notes
 
+> **Note (July 2026):** production now serves `msingiai/sauti-tts-swahili-voxcpm`
+> (VoxCPM2 full SFT, trained on CINECA Leonardo) on Modal GPUs; the local plugin
+> in this directory remains the legacy Sauti TTS V2 (Chatterbox LoRA) option.
+> These notes apply to both generations; rows and limitations that differ
+> between them are marked. See `DELIVERABLE_2_TECHNICAL_REPORT.md` for the
+> production model's full evaluation.
+
 ## Overview
 
-The Swahili TTS plugin uses `msingiai/sauti_tts_v2`, a Swahili Chatterbox LoRA adapter trained by MsingiAI. The model is integrated into the Voice AI SDK through the Msingi-compatible `/tts/stream` interface.
+The Voice AI SDK synthesizes Swahili through the Msingi-compatible
+`/tts/stream` interface. Production uses `msingiai/sauti-tts-swahili-voxcpm`,
+a full supervised fine-tune of VoxCPM2 on a ~500-hour pooled Swahili corpus
+with zero-shot voice cloning; the self-hosted fallback is the
+`msingiai/sauti_tts_v2` Chatterbox LoRA.
 
-Sauti TTS V2 is a language-adapted Swahili synthesis model. It is not currently a dialect-conditioned model with explicit Kenyan, Tanzanian, or Coastal speaker controls. Dialect coverage is therefore assessed through prompt coverage and human listening review.
+Both are language-adapted Swahili synthesis models, not dialect-conditioned
+models with explicit Kenyan, Tanzanian, or Coastal speaker controls. Dialect
+coverage is therefore assessed through prompt coverage and human listening
+review.
 
 ## Supported Dialect Scope
 
@@ -14,7 +28,7 @@ Sauti TTS V2 is a language-adapted Swahili synthesis model. It is not currently 
 | Kenyan Swahili | Expected to be intelligible for formal prompts | Sheng and local code-switching should be reviewed manually |
 | Tanzanian Swahili | Expected to perform well for standard phrasing | Formal advisory content is the preferred production register |
 | Coastal Swahili | Prompt coverage included | Does not explicitly model coastal speaker identity or prosody |
-| Urban/code-switched Swahili | Supported with higher risk | Upstream model card shows weaker ASR-judge intelligibility for code-switching |
+| Urban/code-switched Swahili | Supported with higher risk | Measured weak spot on the production model: CER 0.090 for code-switch vs ~0.007 for plain Swahili (Swahili-tuned ASR judge) |
 
 ## Domain Coverage
 
@@ -31,18 +45,29 @@ These prompts verify that the plugin can synthesize responses expected in the Vo
 
 ## Known Limitations
 
-- A short reference audio prompt is required for speaker conditioning.
-- The model does not currently expose explicit dialect, gender, or speaker controls through the SDK.
-- `speaker` and `description` are accepted by the API for SDK compatibility, but the current backend uses Chatterbox reference-audio conditioning as the primary voice control.
-- Dialect-specific prosody is not guaranteed.
-- Raw numbers, abbreviations, URLs, and mixed English phrases should be normalized before synthesis.
-- Code-switching requires additional listening review.
+- A short (~5 s) reference audio clip is required for speaker conditioning. In
+  production this is managed server-side: curated reference clips live on the
+  Modal assets volume and are selected via the `speaker` field.
+- **Voice selection (production):** `speaker` values `female`, `male`, and
+  `default` map to cloned reference voices; timbre comes entirely from the
+  reference clip. On the legacy local plugin, `speaker`/`description` are
+  accepted for SDK compatibility only.
+- Neither generation exposes explicit dialect controls; dialect-specific
+  prosody is not guaranteed.
+- **Text normalization (production):** numbers, currency (KSh/TSh/USh), and
+  percentages are expanded to Swahili words automatically before synthesis.
+  Abbreviations, URLs, and mixed English phrases should still be normalized
+  upstream.
+- Code-switching requires additional listening review (see measured gap above).
 
 ## Text Normalization Guidance
 
 Before sending text to the TTS server, upstream application logic should:
 
 - Expand digits into Swahili words, for example `100` to `mia moja`.
+  (Handled automatically by the production service for numbers, currency, and
+  percentages — e.g. `KSh 1,500` → *shilingi elfu moja mia tano*; still
+  required upstream when using the legacy local plugin.)
 - Expand abbreviations and acronyms when natural pronunciation matters.
 - Prefer complete sentences with punctuation.
 - Avoid unsupported symbols and markdown.
@@ -64,4 +89,9 @@ Scores below 3 should be accompanied by a short note identifying the problematic
 
 ## Conclusion
 
-The current plugin provides a Sauti TTS V2 baseline for Swahili synthesis in the Voice AI SDK. It is appropriate for formal health, agricultural, and public-service advisory use cases, while future work should add dialect-conditioned voices or additional fine-tuning datasets for Kenyan, Tanzanian, and Coastal variants.
+Production Swahili synthesis is provided by the CINECA-trained VoxCPM2 full
+fine-tune (`msingiai/sauti-tts-swahili-voxcpm`), with Sauti TTS V2 retained as
+the self-hosted fallback in this directory. Both are appropriate for formal
+health, agricultural, and public-service advisory use cases; future work
+should target the measured code-switch gap and add dialect-conditioned voices
+or fine-tuning data for Kenyan, Tanzanian, and Coastal variants.

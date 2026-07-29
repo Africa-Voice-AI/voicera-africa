@@ -1,5 +1,11 @@
 # Swahili TTS Evaluation Report
 
+> **Note (July 2026):** this report evaluates the Sauti TTS V2 (Chatterbox
+> LoRA) plugin. The production model has since been upgraded to
+> `msingiai/sauti-tts-swahili-voxcpm` (VoxCPM2 full SFT); its evaluation —
+> including the model bake-off and dual-ASR-judge methodology — is documented
+> in [`DELIVERABLE_2_TECHNICAL_REPORT.md`](DELIVERABLE_2_TECHNICAL_REPORT.md).
+
 ## Overview
 
 This report defines the reproducible evaluation procedure for the Swahili Text-to-Speech (TTS) plugin integrated into the African Voice AI SDK. The plugin uses MsingiAI [`msingiai/sauti_tts_v2`](https://huggingface.co/msingiai/sauti_tts_v2), a Swahili Chatterbox LoRA adapter, behind the SDK-compatible Msingi `/tts/stream` REST interface.

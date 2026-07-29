@@ -6,7 +6,7 @@
 **Organization:** United Nations Development Programme (UNDP)  
 **Programme:** Voice AI Pathways in Africa  
 **Deliverable:** Deliverable 1 - Swahili ASR plugin integrated into the Voice AI SDK, with evaluation results and documentation  
-**Date:** June 2026
+**Date:** June 2026 (revised July 2026 — production deployment update)
 
 ---
 
@@ -138,6 +138,17 @@ msingiai/sauti-asr
 
 The model is loaded using the Hugging Face speech sequence-to-sequence stack. GPU is used when available, with CPU fallback for development environments.
 
+**Model description** (per the current model card, last updated May 2026): `msingiai/sauti-asr` is a fine-tune of **`microsoft/paza-whisper-large-v3-turbo`** (`WhisperForConditionalGeneration`) produced by the Sauti ASR *Track A* pipeline in the `Msingi-AI/sauti-asr` repository, released under the `current-preview` profile. The tracked training mix:
+
+| Dataset | License |
+|---|---|
+| Mozilla Common Voice (Swahili) | CC0 |
+| Google FLEURS | CC-BY-4.0 |
+| ALFFA Swahili news (OpenSLR-25) | MIT |
+| KeyStats Swahili ASR data | Apache-2.0 |
+
+Known model limitations from the card: weaker on code-switched Swahili/English, difficulty with named entities/abbreviations/numbers, and long-form audio should be chunked (the plugin uses `chunk_length_s=25`).
+
 ### 5.2 Standardized SDK Interface
 
 The plugin preserves the SDK-compatible `/transcribe` request and response shape:
@@ -201,6 +212,15 @@ The plugin supports three deployment modes:
 | Modal GPU | Benchmarking and GPU-backed inference without local Docker overhead |
 
 Docker Compose now defaults the STT service to the Swahili ASR plugin and the `msingiai/sauti-asr` model.
+
+### 5.6 Production Deployment Update (July 2026)
+
+Since the original June 2026 submission, the same model has been promoted from a benchmarked plugin to a **live production service**:
+
+- **Serving:** `SautiASR` class in `modal_speech_to_speech.py`, deployed on Modal A10G GPUs behind the identical Msingi `/transcribe` contract, with weights cached on a Modal volume and a 10-minute warm window.
+- **Consumers:** three conversation channels use it in production — the dashboard **Talk to Agent** voice mode (browser VAD turn-taking; utterances are decoded server-side with ffmpeg from any browser container format), the public **web-agent HTTP API** (streaming NDJSON turns; see `WEB_AGENT_API.md`), and **Africa's Talking** telephony (call recordings decoded and transcribed per turn).
+- **Measured live behavior:** on warm containers, a ~5-second Swahili utterance transcribes in **0.7–0.9 s** end-to-end over HTTPS (consistent with the benchmark RTF of 0.054 plus network overhead). Observed production transcripts have been word-perfect on conversational Swahili, e.g. *"ningependa kuweka miadi kuonana na daktari kesho asubuhi"* and *"ni wakati gani mzuri wa kupanda maharagwe"*, both transcribed exactly.
+- **Turn-taking:** end-of-utterance detection runs client-side (voice-activity detection in the browser), so the REST utterance-level design has proven sufficient for natural conversation; token-level streaming ASR remains future work for sub-utterance latency.
 
 ---
 

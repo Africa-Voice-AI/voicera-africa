@@ -221,7 +221,7 @@ const defaultConfig: AgentConfig = {
   sttModel: "sauti-asr",
   keywords: "",
   ttsProvider: "msingi",
-  ttsModel: "sauti_tts_v2",
+  ttsModel: "sauti-tts-swahili-voxcpm",
   ttsVoice: "default",
   ttsDescription: "A clear, natural Swahili voice with a warm and friendly tone.",
   bufferSize: 50,

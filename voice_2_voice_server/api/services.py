@@ -505,10 +505,15 @@ def create_tts_service(
     
     elif provider == "Msingi":
         model = args.get("model") or tts_config.get("model")
-        if model in ["indic-parler-tts", "mms-tts-swh", "sauti-tts", "sauti_tts_v2"]:
+        if model in ["indic-parler-tts", "mms-tts-swh", "sauti-tts", "sauti_tts_v2",
+                     "sauti-tts-swahili-voxcpm"]:
             speaker = tts_config.get("speaker") or args.get("speaker")
             description = tts_config.get("description") or args.get("description")
-            output_sample_rate = 24000 if model == "sauti_tts_v2" else sample_rate
+            # Sauti models emit 24 kHz through the Msingi interface
+            output_sample_rate = (
+                24000 if model in ("sauti_tts_v2", "sauti-tts-swahili-voxcpm")
+                else sample_rate
+            )
             if model == "mms-tts-swh":
                 output_sample_rate = 16000
             return MsingiRESTTTSService(
@@ -520,7 +525,7 @@ def create_tts_service(
         else:
             raise ServiceCreationError(
                 f"Unknown Msingi TTS model: {model}. Expected 'indic-parler-tts', "
-                "'mms-tts-swh', 'sauti-tts', or 'sauti_tts_v2'"
+                "'mms-tts-swh', 'sauti-tts', 'sauti_tts_v2', or 'sauti-tts-swahili-voxcpm'"
             )
     
     elif provider == "Bhashini":

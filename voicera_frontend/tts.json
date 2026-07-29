@@ -1775,7 +1775,7 @@
         "models": {
           "msingi": {
             "available": true,
-            "model": "sauti_tts_v2",
+            "model": "sauti-tts-swahili-voxcpm",
             "voices": [
               "female",
               "male",
@@ -1785,7 +1785,7 @@
               "female",
               "male"
             ],
-            "note": "MsingiAI Sauti TTS V2 Chatterbox LoRA model"
+            "note": "MsingiAI Sauti TTS - VoxCPM2 Swahili full SFT (CINECA-trained), zero-shot voice cloning"
           }
         }
       }

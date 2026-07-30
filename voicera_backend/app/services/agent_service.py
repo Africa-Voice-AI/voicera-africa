@@ -10,6 +10,11 @@ import string
 
 logger = logging.getLogger(__name__)
 
+# The first production MVP was created before ``is_shared_mvp`` existed. Keep
+# its stable ID here so the access policy applies immediately after deploy;
+# future seeds also persist the explicit flag.
+SHARED_MVP_AGENT_IDS = ("hello_tractor_mvp_a4dfa14e",)
+
 def create_agent(agent_data: AgentConfigCreate) -> Dict[str, Any]:
     """
     Create a new agent type for a given org.
@@ -146,6 +151,7 @@ def fetch_agents_visible_to_org(org_id: str) -> List[Dict[str, Any]]:
             "$or": [
                 {"org_id": org_id},
                 {"is_shared_mvp": True},
+                {"agent_id": {"$in": list(SHARED_MVP_AGENT_IDS)}},
             ]
         }))
     except Exception as e:

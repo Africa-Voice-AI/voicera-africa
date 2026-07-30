@@ -29,7 +29,13 @@ class HelloTractorMvpTests(unittest.TestCase):
 
         self.assertEqual(
             collection.find.call_args.args[0],
-            {"$or": [{"org_id": "another-org"}, {"is_shared_mvp": True}]},
+            {
+                "$or": [
+                    {"org_id": "another-org"},
+                    {"is_shared_mvp": True},
+                    {"agent_id": {"$in": ["hello_tractor_mvp_a4dfa14e"]}},
+                ]
+            },
         )
 
     def test_bundled_text_is_chunked_and_embedded(self) -> None:

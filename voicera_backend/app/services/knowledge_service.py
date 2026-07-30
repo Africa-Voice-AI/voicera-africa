@@ -360,3 +360,33 @@ def run_ingest_job(document_id: str, org_id: str, original_filename: str, pdf_by
             status="failed",
             error_message=str(e)[:2000],
         )
+
+
+def ingest_trusted_text(document_id: str, org_id: str, filename: str, text: str) -> None:
+    """Ingest bundled MVP text without requiring a PDF upload."""
+    api_key = resolve_openai_key_for_org(org_id)
+    if not api_key:
+        update_document(document_id, org_id, status="failed", error_message="No OpenAI API key configured.")
+        return
+    try:
+        from rag_system.ingest_pipeline import ingest_text
+
+        result = ingest_text(
+            text=text,
+            filename=filename,
+            chunk_id_prefix=document_id,
+            chroma_dir=chroma_dir_for_org(org_id),
+            openai_api_key=api_key,
+            org_id=org_id,
+            document_id=document_id,
+        )
+        update_document(
+            document_id,
+            org_id,
+            status="ready",
+            chunk_count=result.num_chunks,
+            embedding_model=result.embedding_model,
+        )
+    except Exception as exc:
+        logger.exception("Trusted text ingest failed")
+        update_document(document_id, org_id, status="failed", error_message=str(exc)[:2000])

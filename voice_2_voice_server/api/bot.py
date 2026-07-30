@@ -3,6 +3,7 @@
 import os
 import json
 import time
+import asyncio
 import traceback
 from datetime import datetime
 
@@ -38,6 +39,7 @@ from .services import (
 # Import the new filter
 from services.audio.greeting_interruption_filter import GreetingInterruptionFilter
 from .call_recording_utils import submit_call_recording
+from .backend_utils import execute_agent_tool
 
 
 
@@ -129,6 +131,31 @@ def patch_immediate_first_chunk(transport):
     output.process_frame = _reset_on_tts
 
 
+def _partner_tool_schemas(agent_config: dict) -> list[dict]:
+    """Expose only tool schemas to the LLM, never partner request settings."""
+    schemas = []
+    for tool in agent_config.get("tools") or []:
+        if not isinstance(tool, dict) or (
+            not isinstance(tool.get("request"), dict) and tool.get("handler") != "hello_tractor_mvp"
+        ):
+            continue
+        function = tool.get("function") if tool.get("type") == "function" else tool
+        if not isinstance(function, dict):
+            continue
+        name = function.get("name")
+        description = function.get("description")
+        parameters = function.get("parameters")
+        if not isinstance(name, str) or not isinstance(description, str) or not isinstance(parameters, dict):
+            continue
+        schemas.append(
+            {
+                "type": "function",
+                "function": {"name": name, "description": description, "parameters": parameters},
+            }
+        )
+    return schemas
+
+
 async def run_bot(
     transport: FastAPIWebsocketTransport,
     agent_config: dict,
@@ -165,6 +192,7 @@ async def run_bot(
                 agent_config.get("knowledge_document_ids") or []
             )
             llm_config["knowledge_top_k"] = int(agent_config.get("knowledge_top_k", 3) or 3)
+            llm_config["tools"] = list(agent_config.get("tools") or [])
         
         language = agent_config.get("language")
         if language:
@@ -189,7 +217,28 @@ async def run_bot(
         tts._text_aggregator = FastPunctuationAggregator()
 
         system_prompt = agent_config.get("system_prompt", None)
-        context = OpenAILLMContext([{"role": "system", "content": system_prompt}])
+        tool_schemas = _partner_tool_schemas(agent_config) if llm_provider_name == "openai" else []
+        context = OpenAILLMContext(
+            [{"role": "system", "content": system_prompt}],
+            tools=tool_schemas,
+        )
+        agent_id = agent_config.get("agent_id")
+        if agent_id and tool_schemas:
+            async def partner_tool_handler(params):
+                result = await asyncio.to_thread(
+                    execute_agent_tool,
+                    str(agent_id),
+                    params.function_name,
+                    dict(params.arguments),
+                )
+                await params.result_callback(result)
+
+            for tool_schema in tool_schemas:
+                llm.register_function(
+                    tool_schema["function"]["name"],
+                    partner_tool_handler,
+                    cancel_on_interruption=True,
+                )
         
         # Use stored user aggregator params if available (for OpenAI services)
         user_params = getattr(llm, "_user_aggregator_params", None)

@@ -52,6 +52,9 @@ services:
         value: https://korir--voicera-s2s-sautiasr-web.modal.run
       - key: MSINGI_TTS_URL
         value: https://korir--voicera-s2s-sautitts-web.modal.run
+      # Optional accelerated Nano-vLLM VoxCPM endpoint on Modal.
+      - key: NANOVLLM_VOXCPM_URL
+        sync: false
 
   - type: web
     name: voicera-frontend
@@ -88,6 +91,9 @@ services:
         value: https://korir--voicera-s2s-sautiasr-web.modal.run
       - key: MSINGI_TTS_URL
         value: https://korir--voicera-s2s-sautitts-web.modal.run
+      # Optional accelerated Nano-vLLM VoxCPM endpoint on Modal.
+      - key: NANOVLLM_VOXCPM_URL
+        sync: false
       # Africa's Talking (real African phone numbers)
       - key: AT_USERNAME
         sync: false

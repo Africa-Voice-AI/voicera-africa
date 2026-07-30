@@ -210,12 +210,12 @@ const defaultConfig: AgentConfig = {
     "au mifugo mgonjwa - mwelekeze kwa afisa wa ugani; usitumie orodha, alama za maandishi, wala emoji " +
     "kwa sababu jibu litasomwa kwa sauti; malizia kila jibu kwa swali fupi linalomsogeza mbele.",
   llmProvider: "openai",
-  llmModel: "gpt-4o",
+  llmModel: "gpt-4o-mini",
   knowledgeEnabled: false,
   knowledgeDocumentIds: [],
   knowledgeTopK: 3,
   temperature: 0.2,
-  maxTokens: 450,
+  maxTokens: 220,
   language: "Swahili",
   sttProvider: "msingi",
   sttModel: "sauti-asr",
@@ -715,11 +715,15 @@ export default function AssistantsPage() {
       const languageName = config.language // Already the name, no lookup needed
 
       // Build LLM model object with official provider name
-      const llmModel: { name: string; model?: string } = {
+      const llmModel: { name: string; model?: string; args?: { max_tokens: number; temperature: number } } = {
         name: getProviderOfficialName(config.llmProvider),
       }
       if (config.llmProvider !== "kenpath") {
         llmModel.model = config.llmModel
+        llmModel.args = {
+          max_tokens: config.maxTokens,
+          temperature: config.temperature,
+        }
       }
 
       // Build STT model object WITHOUT language inside, using official provider name
@@ -1885,4 +1889,3 @@ export default function AssistantsPage() {
     </div>
   )
 } 
-

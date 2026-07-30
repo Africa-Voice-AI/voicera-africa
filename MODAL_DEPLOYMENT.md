@@ -14,6 +14,12 @@ One Modal app, `voicera-s2s` (defined in [`modal_speech_to_speech.py`](modal_spe
 | `SautiTTS` | A10G GPU | `msingiai/sauti-tts-swahili-voxcpm` (VoxCPM2 full SFT, trained on CINECA Leonardo — 4× A100-64GB, ~500h Swahili corpus) | `POST /tts/stream` (NDJSON, Msingi-compatible), `POST /tts` (WAV), `GET /health` |
 | `demo` | CPU | — | Browser demo page at `/`, `POST /api/converse`, `GET /api/health` |
 
+The accelerated production TTS path is a second Modal app,
+`voicera-nanovllm-voxcpm`, defined in
+[`modal_nanovllm_voxcpm.py`](modal_nanovllm_voxcpm.py). It runs Nano-vLLM on an
+A10G GPU and exposes `POST /generate` as a raw signed PCM stream. It reuses the
+same Hugging Face cache and reference-audio Modal volumes as `SautiTTS`.
+
 The ASR and TTS endpoints use the **same REST contracts** as the local
 `swahili_stt_server` / `swahili_tts_server`, so `voice_2_voice_server` (Pipecat +
 telephony) can consume them directly — see [Telephony wire-up](#using-the-modal-gpus-from-voice_2_voice_server) below.
@@ -52,6 +58,30 @@ Secrets in the Modal workspace:
 
 ```bash
 modal deploy modal_speech_to_speech.py
+```
+
+Deploy the accelerated Nano-vLLM endpoint independently:
+
+```bash
+modal deploy modal_nanovllm_voxcpm.py
+```
+
+Its URL follows this shape:
+
+```text
+https://YOUR_WORKSPACE--voicera-nanovllm-voxcpm-web.modal.run
+```
+
+Set that URL as `NANOVLLM_VOXCPM_URL` on both Render services:
+`voicera-backend` (browser streaming) and `voicera-voice-server` (phone calls).
+The Hello Tractor seed script selects it with `--tts-provider nanovllm`.
+
+The service defaults to `openbmb/VoxCPM2`, a public safetensors checkpoint with
+Swahili support. To use the existing Msingi fine-tune after confirming it has
+safetensors weights, deploy with:
+
+```bash
+NANOVLLM_MODEL_ID=msingiai/sauti-tts-swahili-voxcpm modal deploy modal_nanovllm_voxcpm.py
 ```
 
 The first deploy builds the images and can take 10–20 minutes; subsequent deploys reuse

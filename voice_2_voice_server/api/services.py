@@ -26,6 +26,7 @@ from pipecat.processors.aggregators.llm_response import LLMUserAggregatorParams
 # Local services
 from services.kenpath_llm.llm import KenpathLLM
 from services.msingi.tts import MsingiRESTTTSService
+from services.nanovllm_voxcpm.tts import NanoVllmVoxCPMTTSService
 from services.msingi.stt import IndicConformerRESTSTTService
 from services.bhashini.stt import BhashiniSTTService
 from services.bhashini.tts import BhashiniTTSService
@@ -88,6 +89,15 @@ def create_llm_service(
         knowledge_enabled = bool(llm_config.get("knowledge_base_enabled", False))
         knowledge_document_ids = llm_config.get("knowledge_document_ids") or []
         knowledge_top_k = llm_config.get("knowledge_top_k", 3)
+        openai_params: dict[str, Any] = {}
+        try:
+            openai_params["max_tokens"] = max(64, min(int(args.get("max_tokens", 220)), 600))
+        except (TypeError, ValueError):
+            openai_params["max_tokens"] = 220
+        try:
+            openai_params["temperature"] = max(0.0, min(float(args.get("temperature", 0.2)), 2.0))
+        except (TypeError, ValueError):
+            openai_params["temperature"] = 0.2
 
         service = OpenAIKnowledgeLLMService(
             api_key=api_key,
@@ -96,6 +106,8 @@ def create_llm_service(
             knowledge_enabled=knowledge_enabled,
             knowledge_document_ids=knowledge_document_ids,
             knowledge_top_k=knowledge_top_k,
+            params=OpenAILLMService.InputParams(**openai_params),
+            run_in_parallel=not bool(llm_config.get("tools")),
         )
 
         # Store user aggregator params on the service instance for later use
@@ -233,7 +245,7 @@ def create_stt_service(
         "elevenlabs": "ElevenLabs",
     }
     provider = provider_map.get(provider.lower(), provider)
-    
+
     if provider == "ElevenLabs":
         if org_id:
             api_key = fetch_integration_key(org_id, "ElevenLabs")
@@ -406,10 +418,15 @@ def create_tts_service(
         "openai": "OpenAI",
         "sarvam": "Sarvam",
         "msingi": "Msingi",
+        "nanovllmvoxcpm": "NanoVLLMVoxCPM",
+        "nano-vllm-voxcpm": "NanoVLLMVoxCPM",
         "bhashini": "Bhashini",
         "elevenlabs": "ElevenLabs",
     }
     provider = provider_map.get(provider.lower(), provider)
+
+    if provider == "NanoVLLMVoxCPM":
+        return NanoVllmVoxCPMTTSService(sample_rate=16000)
     
     if provider == "ElevenLabs":
         if org_id:

@@ -1,5 +1,8 @@
 # VoicERA Africa
 
+For the end-to-end streaming VoxCPM, RAG, and tool-calling demo, see
+[HELLO_TRACTOR_MVP.md](HELLO_TRACTOR_MVP.md).
+
 Africa's open voice AI platform: build, configure, and talk to **Swahili voice
 agents** — in the browser or over the phone. Real-time Sauti speech models
 (Msingi AI) on GPU, LLM-powered personas per agent, and a full management

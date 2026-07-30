@@ -10,9 +10,10 @@ keys as the phone channel. Public (no auth) so demos can be shared.
 
 import base64
 import json
+import queue
 import re
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterator, List, Optional
 
 import requests
 from fastapi import APIRouter, BackgroundTasks, HTTPException
@@ -20,7 +21,8 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.config import settings
-from app.services import agent_service, integration_service
+from app.services import agent_service, integration_service, knowledge_service
+from app.services.agent_tools import AgentToolError, build_openai_tools, execute_tool
 
 router = APIRouter(prefix="/web-agent", tags=["web-agent"])
 
@@ -28,6 +30,10 @@ DEFAULT_SYSTEM_PROMPT = (
     "Wewe ni msaidizi wa sauti anayezungumza Kiswahili sanifu. "
     "Jibu kwa ufupi, sentensi moja hadi mbili."
 )
+
+DEFAULT_LLM_MODEL = "gpt-4o-mini"
+DEFAULT_MAX_TOKENS = 220
+MAX_TOOL_ROUNDS = 3
 
 
 class ConverseRequest(BaseModel):
@@ -100,6 +106,204 @@ def _transcribe(audio_b64: str, language_id: str = "sw") -> str:
     return (response.json().get("text") or "").strip()
 
 
+def _llm_settings(config: Dict[str, Any]) -> tuple[str, int, float]:
+    """Resolve bounded voice-friendly LLM settings from an agent config."""
+    llm_config = config.get("llm_model") or {}
+    args = llm_config.get("args") or {}
+    model = llm_config.get("model") or DEFAULT_LLM_MODEL
+    try:
+        max_tokens = int(args.get("max_tokens", DEFAULT_MAX_TOKENS))
+    except (TypeError, ValueError):
+        max_tokens = DEFAULT_MAX_TOKENS
+    try:
+        temperature = float(args.get("temperature", 0.2))
+    except (TypeError, ValueError):
+        temperature = 0.2
+    return str(model), max(64, min(max_tokens, 600)), max(0.0, min(temperature, 2.0))
+
+
+def _messages_for_turn(
+    config: Dict[str, Any], history: List[Dict[str, str]], transcript: str
+) -> List[Dict[str, str]]:
+    messages = [{"role": "system", "content": config.get("system_prompt") or DEFAULT_SYSTEM_PROMPT}]
+    for turn in history[-12:]:
+        if turn.get("role") in ("user", "assistant") and turn.get("content"):
+            messages.append({"role": turn["role"], "content": str(turn["content"])[:2000]})
+    user_content = transcript
+    document_ids = [
+        str(document_id)
+        for document_id in (config.get("knowledge_document_ids") or [])
+        if document_id
+    ]
+    if config.get("knowledge_base_enabled") and config.get("org_id") and document_ids:
+        try:
+            chunks = knowledge_service.retrieve_chunks_for_query(
+                org_id=str(config["org_id"]),
+                question=transcript,
+                document_ids=document_ids,
+                top_k=int(config.get("knowledge_top_k", 3) or 3),
+            )
+        except (knowledge_service.KnowledgeRetrievalError, TypeError, ValueError):
+            chunks = []
+        excerpts = []
+        for index, chunk in enumerate(chunks, start=1):
+            text = str(chunk.get("text") or "").strip()
+            if text:
+                source = chunk.get("source_filename") or chunk.get("document_id") or "knowledge_base"
+                excerpts.append(f"[Excerpt {index} | {source}]\n{text[:2000]}")
+        if excerpts:
+            user_content = (
+                f"User question:\n{transcript}\n\nKnowledge Base excerpts:\n"
+                + "\n\n".join(excerpts)
+                + "\n\nUse these excerpts when relevant. Do not invent unavailable operational facts."
+            )
+    messages.append({"role": "user", "content": user_content})
+    return messages
+
+
+def _tool_call_message(tool_calls: Any, content: Optional[str]) -> Dict[str, Any]:
+    return {
+        "role": "assistant",
+        "content": content,
+        "tool_calls": [
+            {
+                "id": call.id,
+                "type": "function",
+                "function": {
+                    "name": call.function.name,
+                    "arguments": call.function.arguments,
+                },
+            }
+            for call in tool_calls
+        ],
+    }
+
+
+def _completion_with_tools(
+    client: Any,
+    config: Dict[str, Any],
+    messages: List[Dict[str, Any]],
+) -> str:
+    """Run an OpenAI tool loop, returning the final spoken response."""
+    model, max_tokens, temperature = _llm_settings(config)
+    tools = build_openai_tools(config)
+
+    for tool_round in range(MAX_TOOL_ROUNDS + 1):
+        completion = client.chat.completions.create(
+            model=model,
+            messages=messages,
+            max_tokens=max_tokens,
+            temperature=temperature,
+            **({"tools": tools, "tool_choice": "auto"} if tools else {}),
+        )
+        choice = completion.choices[0]
+        tool_calls = choice.message.tool_calls or []
+        if not tool_calls:
+            reply = (choice.message.content or "").strip()
+            if not reply:
+                raise RuntimeError("empty completion")
+            return reply
+
+        if tool_round == MAX_TOOL_ROUNDS:
+            raise RuntimeError("tool-call limit reached")
+
+        messages.append(_tool_call_message(tool_calls, choice.message.content))
+        for tool_call in tool_calls:
+            try:
+                arguments = json.loads(tool_call.function.arguments or "{}")
+                if not isinstance(arguments, dict):
+                    raise AgentToolError("Tool arguments must be a JSON object")
+                result = execute_tool(config, tool_call.function.name, arguments)
+            except (AgentToolError, json.JSONDecodeError) as exc:
+                result = {"ok": False, "error": str(exc)}
+            messages.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": tool_call.id,
+                    "content": json.dumps(result, ensure_ascii=False),
+                }
+            )
+    raise RuntimeError("tool-call limit reached")
+
+
+def _stream_completion_with_tools(
+    client: Any,
+    config: Dict[str, Any],
+    messages: List[Dict[str, Any]],
+) -> Iterator[str]:
+    """Stream text while still supporting one or more OpenAI tool-call rounds."""
+    model, max_tokens, temperature = _llm_settings(config)
+    tools = build_openai_tools(config)
+
+    for tool_round in range(MAX_TOOL_ROUNDS + 1):
+        stream = client.chat.completions.create(
+            model=model,
+            messages=messages,
+            max_tokens=max_tokens,
+            temperature=temperature,
+            tools=tools,
+            tool_choice="auto",
+            stream=True,
+        )
+        content_parts: List[str] = []
+        calls: Dict[int, Dict[str, Any]] = {}
+        for chunk in stream:
+            if not chunk.choices:
+                continue
+            delta = chunk.choices[0].delta
+            if delta.content:
+                content_parts.append(delta.content)
+                yield delta.content
+            for call in delta.tool_calls or []:
+                entry = calls.setdefault(
+                    call.index,
+                    {
+                        "id": "",
+                        "type": "function",
+                        "function": {"name": "", "arguments": ""},
+                    },
+                )
+                if call.id:
+                    entry["id"] += call.id
+                if call.function:
+                    if call.function.name:
+                        entry["function"]["name"] += call.function.name
+                    if call.function.arguments:
+                        entry["function"]["arguments"] += call.function.arguments
+
+        if not calls:
+            if not content_parts:
+                raise RuntimeError("empty completion")
+            return
+        if tool_round == MAX_TOOL_ROUNDS:
+            raise RuntimeError("tool-call limit reached")
+
+        ordered_calls = [calls[index] for index in sorted(calls)]
+        messages.append(
+            {
+                "role": "assistant",
+                "content": "".join(content_parts) or None,
+                "tool_calls": ordered_calls,
+            }
+        )
+        for tool_call in ordered_calls:
+            try:
+                arguments = json.loads(tool_call["function"]["arguments"] or "{}")
+                if not isinstance(arguments, dict):
+                    raise AgentToolError("Tool arguments must be a JSON object")
+                result = execute_tool(config, tool_call["function"]["name"], arguments)
+            except (AgentToolError, json.JSONDecodeError) as exc:
+                result = {"ok": False, "error": str(exc)}
+            messages.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": tool_call["id"],
+                    "content": json.dumps(result, ensure_ascii=False),
+                }
+            )
+    raise RuntimeError("tool-call limit reached")
+
+
 def _llm_reply(
     config: Dict[str, Any], history: List[Dict[str, str]], transcript: str
 ) -> tuple[str, bool, Optional[str]]:
@@ -111,32 +315,10 @@ def _llm_reply(
     try:
         from openai import OpenAI
 
-        model = (config.get("llm_model") or {}).get("model") or "gpt-4o"
-        system_prompt = config.get("system_prompt") or DEFAULT_SYSTEM_PROMPT
-        messages = [{"role": "system", "content": system_prompt}]
-        for turn in history[-12:]:
-            if turn.get("role") in ("user", "assistant") and turn.get("content"):
-                messages.append({"role": turn["role"], "content": str(turn["content"])[:2000]})
-        messages.append({"role": "user", "content": transcript})
-
         client = OpenAI(api_key=api_key)
-        # Brevity comes from the prompt; the cap is only a safety net. Swahili
-        # tokenizes heavily, so a tight cap truncates mid-sentence.
-        completion = client.chat.completions.create(
-            model=model, messages=messages, max_tokens=300, temperature=0.7
-        )
-        choice = completion.choices[0]
-        reply = (choice.message.content or "").strip()
-        if not reply:
-            raise RuntimeError("empty completion")
+        reply = _completion_with_tools(client, config, _messages_for_turn(config, history, transcript))
         # If the cap was still hit, never speak a half-sentence: trim to the
         # last complete sentence boundary.
-        if choice.finish_reason == "length":
-            import re
-
-            match = re.search(r"^(.*[.!?])[^.!?]*$", reply, flags=re.S)
-            if match and len(match.group(1)) >= len(reply) * 0.4:
-                reply = match.group(1).strip()
         return reply, True, None
     except Exception as exc:  # keep the voice loop alive on any LLM failure
         return f"Nimekusikia ukisema: {transcript}", False, f"LLM error: {exc}"
@@ -155,6 +337,52 @@ def _synthesize(config: Dict[str, Any], text: str) -> Optional[str]:
     if not response.content:
         return None
     return base64.b64encode(response.content).decode("utf-8")
+
+
+def _uses_nanovllm_tts(config: Dict[str, Any]) -> bool:
+    provider = str((config.get("tts_model") or {}).get("name") or "").lower()
+    return provider in {"nanovllmvoxcpm", "nano-vllm-voxcpm"}
+
+
+def _iter_tts_pcm(config: Dict[str, Any], text: str):
+    """Yield PCM16 chunks from the configured streaming TTS service."""
+    tts_config = config.get("tts_model") or {}
+    if _uses_nanovllm_tts(config):
+        base_url = settings.NANOVLLM_VOXCPM_URL.rstrip("/")
+        if not base_url:
+            raise RuntimeError("NANOVLLM_VOXCPM_URL is not configured")
+        response = requests.post(
+            f"{base_url}/generate",
+            json={"target_text": text, "response_format": "pcm"},
+            stream=True,
+            timeout=120,
+        )
+        response.raise_for_status()
+        sample_rate = int(response.headers.get("X-Audio-Sample-Rate", "16000"))
+        for chunk in response.iter_content(chunk_size=8192):
+            if chunk:
+                yield chunk, sample_rate
+        return
+
+    response = requests.post(
+        settings.MSINGI_TTS_URL.rstrip("/") + "/tts/stream",
+        json={
+            "text": text,
+            "speaker": tts_config.get("speaker") or "default",
+            "description": tts_config.get("description") or "A clear, natural Swahili voice.",
+        },
+        stream=True,
+        timeout=120,
+    )
+    response.raise_for_status()
+    for line in response.iter_lines(decode_unicode=True):
+        if not line:
+            continue
+        event = json.loads(line)
+        if event.get("error"):
+            raise RuntimeError(str(event["error"]))
+        if event.get("audio"):
+            yield base64.b64decode(event["audio"]), int(event.get("sample_rate", 16000))
 
 
 @router.get("/{agent_id}")
@@ -267,29 +495,52 @@ def stream_turn(agent_id: str, request: StreamRequest):
         # audio - which is the only latency the user actually feels. Generation
         # runs at ~1x realtime, so later sentences still keep up with playback.
         executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
-        futures: List[concurrent.futures.Future] = []
+        audio_jobs: List[queue.Queue] = []
         emitted = 0
         first_audio_s: Optional[float] = None
+        tts_error: Optional[str] = None
 
-        def synth(text: str) -> Optional[str]:
-            try:
-                return _synthesize(config, text)
-            except Exception:
-                return None
+        def start_synthesis(text: str) -> None:
+            events: queue.Queue = queue.Queue()
+
+            def synth() -> None:
+                try:
+                    for audio, sample_rate in _iter_tts_pcm(config, text):
+                        events.put((audio, sample_rate))
+                except Exception as exc:
+                    events.put(exc)
+                finally:
+                    events.put(None)
+
+            audio_jobs.append(events)
+            executor.submit(synth)
 
         def ready_events(block: bool):
-            """Emit queued sentence audio in order; non-blocking unless asked."""
-            nonlocal emitted, first_audio_s
-            while emitted < len(futures):
-                fut = futures[emitted]
-                if not (block or fut.done()):
+            """Forward TTS PCM as it is generated, preserving sentence order."""
+            nonlocal emitted, first_audio_s, tts_error
+            while emitted < len(audio_jobs):
+                events = audio_jobs[emitted]
+                try:
+                    item = events.get(timeout=120 if block else 0)
+                except queue.Empty:
                     break
-                audio = fut.result()
-                if audio and first_audio_s is None:
+                if item is None:
+                    emitted += 1
+                    continue
+                if isinstance(item, Exception):
+                    tts_error = f"TTS error: {item}"
+                    emitted += 1
+                    continue
+                audio, sample_rate = item
+                if first_audio_s is None:
                     first_audio_s = round(time.perf_counter() - t_start, 2)
-                if audio:
-                    yield ev({"type": "sentence_audio", "index": emitted, "audio_b64": audio})
-                emitted += 1
+                yield ev(
+                    {
+                        "type": "audio_chunk",
+                        "audio_b64": base64.b64encode(audio).decode("utf-8"),
+                        "sample_rate": sample_rate,
+                    }
+                )
 
         reply = ""
         llm_used = False
@@ -301,36 +552,43 @@ def stream_turn(agent_id: str, request: StreamRequest):
             error = "OpenAI key haijawekwa kwenye Integrations"
             yield ev({"type": "delta", "text": reply})
             if request.speak:
-                futures.append(executor.submit(synth, reply))
+                start_synthesis(reply)
         else:
             try:
                 from openai import OpenAI
 
-                model = (config.get("llm_model") or {}).get("model") or "gpt-4o"
-                system_prompt = config.get("system_prompt") or DEFAULT_SYSTEM_PROMPT
-                messages = [{"role": "system", "content": system_prompt}]
-                for turn in request.history[-12:]:
-                    if turn.get("role") in ("user", "assistant") and turn.get("content"):
-                        messages.append(
-                            {"role": turn["role"], "content": str(turn["content"])[:2000]}
-                        )
-                messages.append({"role": "user", "content": transcript})
-
                 client = OpenAI(api_key=api_key)
-                completion = client.chat.completions.create(
-                    model=model, messages=messages, max_tokens=300,
-                    temperature=0.7, stream=True,
-                )
-                llm_used = True
                 sentence_buf = ""
-                for chunk in completion:
-                    delta = (
-                        chunk.choices[0].delta.content
-                        if chunk.choices and chunk.choices[0].delta
-                        else None
+                tools = build_openai_tools(config)
+                if tools:
+                    deltas = _stream_completion_with_tools(
+                        client,
+                        config,
+                        _messages_for_turn(config, request.history, transcript),
                     )
-                    if not delta:
-                        continue
+                else:
+                    model, max_tokens, temperature = _llm_settings(config)
+                    completion = client.chat.completions.create(
+                        model=model,
+                        messages=_messages_for_turn(config, request.history, transcript),
+                        max_tokens=max_tokens,
+                        temperature=temperature,
+                        stream=True,
+                    )
+
+                    def plain_deltas() -> Iterator[str]:
+                        for chunk in completion:
+                            delta = (
+                                chunk.choices[0].delta.content
+                                if chunk.choices and chunk.choices[0].delta
+                                else None
+                            )
+                            if delta:
+                                yield delta
+
+                    deltas = plain_deltas()
+                llm_used = True
+                for delta in deltas:
                     reply += delta
                     sentence_buf += delta
                     yield ev({"type": "delta", "text": delta})
@@ -341,7 +599,7 @@ def stream_turn(agent_id: str, request: StreamRequest):
                     # with length, so this is the biggest cut to time-to-voice.
                     while request.speak:
                         pattern = (
-                            r"^(.{12,}?[,;:.!?])(\s+)" if not futures
+                            r"^(.{12,}?[,;:.!?])(\s+)" if not audio_jobs
                             else r"^(.+?[.!?])(\s+)"
                         )
                         match = re.search(pattern, sentence_buf, flags=re.S)
@@ -350,10 +608,10 @@ def stream_turn(agent_id: str, request: StreamRequest):
                         sentence = match.group(1).strip()
                         sentence_buf = sentence_buf[match.end():]
                         if sentence:
-                            futures.append(executor.submit(synth, sentence))
+                            start_synthesis(sentence)
                     yield from ready_events(block=False)
                 if request.speak and sentence_buf.strip():
-                    futures.append(executor.submit(synth, sentence_buf.strip()))
+                    start_synthesis(sentence_buf.strip())
             except Exception as exc:
                 error = f"LLM error: {exc}"
                 if not reply:
@@ -361,11 +619,13 @@ def stream_turn(agent_id: str, request: StreamRequest):
                     reply = f"Nimekusikia ukisema: {transcript}"
                     yield ev({"type": "delta", "text": reply})
                     if request.speak:
-                        futures.append(executor.submit(synth, reply))
+                        start_synthesis(reply)
 
         llm_s = round(time.perf_counter() - t1, 2)
         yield from ready_events(block=True)
         executor.shutdown(wait=False)
+        if tts_error and not error:
+            error = tts_error
 
         timings: Dict[str, Any] = {"llm_s": llm_s,
                                    "total_s": round(time.perf_counter() - t_start, 2)}

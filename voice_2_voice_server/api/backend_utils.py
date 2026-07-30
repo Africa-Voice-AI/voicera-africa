@@ -72,6 +72,24 @@ def fetch_integration_key(org_id: str, model: str) -> Optional[str]:
         return None
 
 
+def execute_agent_tool(agent_id: str, tool_name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
+    """Execute a configured partner tool through the protected backend API."""
+    api_endpoint = f"{_get_backend_url()}/api/v1/agent-tools/{agent_id}/execute"
+    try:
+        response = requests.post(
+            api_endpoint,
+            json={"tool_name": tool_name, "arguments": arguments},
+            headers=_get_api_headers(),
+            timeout=20,
+        )
+        response.raise_for_status()
+        data = response.json()
+        return data if isinstance(data, dict) else {"ok": False, "error": "Invalid tool response"}
+    except requests.RequestException as exc:
+        logger.warning("Partner tool execution failed for %s: %s", tool_name, exc)
+        return {"ok": False, "error": "Partner tool is temporarily unavailable"}
+
+
 def fetch_knowledge_chunks(
     *,
     org_id: str,
@@ -139,6 +157,8 @@ async def fetch_agent_config_from_backend(agent_id: str) -> dict:
             agent_config["org_id"] = agent_data["org_id"]
         if "agent_type" in agent_data:
             agent_config["agent_type"] = agent_data["agent_type"]
+        if "agent_id" in agent_data:
+            agent_config["agent_id"] = agent_data["agent_id"]
         if "greeting_message" in agent_data:
             agent_config["greeting_message"] = agent_data["greeting_message"]
             

@@ -104,6 +104,7 @@ services:
     working_dir: /app
     environment:
       - VOICERA_BACKEND_URL=http://backend:8000
+      - NANOVLLM_VOXCPM_URL=${NANOVLLM_VOXCPM_URL:-}
       - MINIO_ENDPOINT=minio:9000
       - MINIO_ACCESS_KEY=minioadmin
       - MINIO_SECRET_KEY=minioadmin

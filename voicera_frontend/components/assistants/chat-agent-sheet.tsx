@@ -113,6 +113,8 @@ export function ChatAgentSheet({
   const streamRef = useRef<MediaStream | null>(null)
   const playerRef = useRef<HTMLAudioElement | null>(null)
   const abortRef = useRef<AbortController | null>(null)
+  const pcmSourcesRef = useRef<Set<AudioBufferSourceNode>>(new Set())
+  const pcmEndTimeRef = useRef(0)
 
   // Sequential playback queue for pipelined sentence audio
   const audioQueueRef = useRef<string[]>([])
@@ -175,6 +177,51 @@ export function ChatAgentSheet({
     pumpAudio()
   }
 
+  function enqueuePcmAudio(b64: string, sampleRate: number) {
+    const binary = atob(b64)
+    const sampleCount = Math.floor(binary.length / 2)
+    if (!sampleCount) return
+    const samples = new Float32Array(sampleCount)
+    for (let index = 0; index < sampleCount; index++) {
+      const low = binary.charCodeAt(index * 2)
+      const high = binary.charCodeAt(index * 2 + 1)
+      const value = (high << 8) | low
+      const signed = value >= 0x8000 ? value - 0x10000 : value
+      samples[index] = signed / 0x8000
+    }
+
+    let ctx = audioCtxRef.current
+    if (!ctx || ctx.state === "closed") {
+      ctx = new AudioContext()
+      audioCtxRef.current = ctx
+    }
+    if (ctx.state === "suspended") void ctx.resume()
+
+    const buffer = ctx.createBuffer(1, samples.length, sampleRate)
+    buffer.getChannelData(0).set(samples)
+    const source = ctx.createBufferSource()
+    source.buffer = buffer
+    source.connect(ctx.destination)
+
+    const startAt = Math.max(ctx.currentTime + 0.03, pcmEndTimeRef.current)
+    pcmEndTimeRef.current = startAt + buffer.duration
+    pcmSourcesRef.current.add(source)
+    playingRef.current = true
+    if (modeRef.current !== "off") {
+      setMode("speaking")
+      setStatus("Inajibuâ€¦ (unaweza kumkatiza)")
+    }
+    source.onended = () => {
+      pcmSourcesRef.current.delete(source)
+      if (pcmSourcesRef.current.size === 0 && !playerRef.current) {
+        playingRef.current = false
+        pcmEndTimeRef.current = 0
+        maybeFinishSpeaking()
+      }
+    }
+    source.start(startAt)
+  }
+
   function pumpAudio() {
     if (playingRef.current) return
     const next = audioQueueRef.current.shift()
@@ -190,10 +237,12 @@ export function ChatAgentSheet({
     const audio = new Audio(`data:audio/wav;base64,${next}`)
     playerRef.current = audio
     audio.onended = () => {
+      playerRef.current = null
       playingRef.current = false
       pumpAudio()
     }
     audio.play().catch(() => {
+      playerRef.current = null
       playingRef.current = false
       pumpAudio()
     })
@@ -203,6 +252,7 @@ export function ChatAgentSheet({
     if (
       streamDoneRef.current &&
       !playingRef.current &&
+      pcmSourcesRef.current.size === 0 &&
       audioQueueRef.current.length === 0 &&
       (modeRef.current === "speaking" || modeRef.current === "processing")
     ) {
@@ -214,6 +264,16 @@ export function ChatAgentSheet({
   function stopPlayback() {
     audioQueueRef.current = []
     playerRef.current?.pause()
+    playerRef.current = null
+    for (const source of pcmSourcesRef.current) {
+      try {
+        source.stop()
+      } catch {
+        // The source may already have ended.
+      }
+    }
+    pcmSourcesRef.current.clear()
+    pcmEndTimeRef.current = 0
     playingRef.current = false
   }
 
@@ -267,6 +327,8 @@ export function ChatAgentSheet({
           }
         } else if (evt.type === "sentence_audio") {
           if (evt.audio_b64) enqueueAudio(String(evt.audio_b64))
+        } else if (evt.type === "audio_chunk") {
+          if (evt.audio_b64) enqueuePcmAudio(String(evt.audio_b64), Number(evt.sample_rate) || 16000)
         } else if (evt.type === "done") {
           const timings = { ...(evt.timings as Msg["timings"]), asr_s: asrS }
           setMessages((m) => {

@@ -50,6 +50,9 @@ class Settings:
     MSINGI_TTS_URL: str = os.getenv(
         "MSINGI_TTS_URL", "https://korir--voicera-s2s-sautitts-web.modal.run"
     )
+    # Optional Nano-vLLM VoxCPM service. When an agent selects the
+    # NanoVLLMVoxCPM TTS provider, web voice uses its raw PCM stream.
+    NANOVLLM_VOXCPM_URL: str = os.getenv("NANOVLLM_VOXCPM_URL", "")
 
     # Vobiz API Configuration
     VOBIZ_API_BASE_URL: str = os.getenv("VOBIZ_API_BASE_URL", "https://api.vobiz.ai/api/v1")

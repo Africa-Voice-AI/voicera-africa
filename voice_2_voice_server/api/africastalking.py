@@ -129,7 +129,16 @@ def _llm_reply(agent_config: dict, history: list, transcript: str) -> str:
         )
 
     llm_config = agent_config.get("llm_model") or {}
-    model = llm_config.get("model") or "gpt-4o"
+    llm_args = llm_config.get("args") or {}
+    model = llm_config.get("model") or "gpt-4o-mini"
+    try:
+        max_tokens = max(64, min(int(llm_args.get("max_tokens", 220)), 600))
+    except (TypeError, ValueError):
+        max_tokens = 220
+    try:
+        temperature = max(0.0, min(float(llm_args.get("temperature", 0.2)), 2.0))
+    except (TypeError, ValueError):
+        temperature = 0.2
     system_prompt = agent_config.get("system_prompt") or (
         "Wewe ni msaidizi wa sauti anayezungumza Kiswahili sanifu. "
         "Jibu kwa ufupi, sentensi moja hadi mbili."
@@ -142,7 +151,7 @@ def _llm_reply(agent_config: dict, history: list, transcript: str) -> str:
     client = OpenAI(api_key=api_key)
     # Cap is a safety net only - a tight cap truncates Swahili mid-sentence
     completion = client.chat.completions.create(
-        model=model, messages=messages, max_tokens=300, temperature=0.7
+        model=model, messages=messages, max_tokens=max_tokens, temperature=temperature
     )
     choice = completion.choices[0]
     reply = (choice.message.content or "").strip()

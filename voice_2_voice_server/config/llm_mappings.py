@@ -3,7 +3,7 @@
 
 # Keys must be lowercase: get_llm_model() lowercases the provider before lookup
 LLM_DEFAULT_MODELS = {
-    "openai": "gpt-4o",
+    "openai": "gpt-4o-mini",
     "kenpath": None,  # Kenpath doesn't need a model parameter
     "anthropic": "claude-sonnet-4-5-20250929",
     "grok": "grok-3-beta",
@@ -29,5 +29,5 @@ def get_llm_model(provider: str, model: str = None) -> str:
     if model:
         return model
     
-    return LLM_DEFAULT_MODELS.get(provider, "gpt-4o")
+    return LLM_DEFAULT_MODELS.get(provider, "gpt-4o-mini")
 

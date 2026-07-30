@@ -356,6 +356,8 @@ def _fetch_mahavistaar_config() -> Optional[dict]:
             agent_config["org_id"] = agent_data["org_id"]
         if "agent_type" in agent_data:
             agent_config["agent_type"] = agent_data["agent_type"]
+        if "agent_id" in agent_data:
+            agent_config["agent_id"] = agent_data["agent_id"]
         if "greeting_message" in agent_data:
             agent_config["greeting_message"] = agent_data["greeting_message"]
         return agent_config

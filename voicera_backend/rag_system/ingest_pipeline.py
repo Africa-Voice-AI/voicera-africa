@@ -236,3 +236,69 @@ def ingest_pdf_bytes(
                 tmp_path.unlink()
             except OSError:
                 pass
+
+
+def ingest_text(
+    *,
+    text: str,
+    filename: str,
+    chunk_id_prefix: str,
+    chroma_dir: Path,
+    collection: str = DEFAULT_COLLECTION,
+    embedding_model: str = DEFAULT_EMBED_MODEL,
+    chunk_size: int = DEFAULT_CHUNK_SIZE,
+    chunk_overlap: int = DEFAULT_OVERLAP,
+    batch_size: int = DEFAULT_BATCH_SIZE,
+    dimensions: int | None = None,
+    openai_api_key: str | None = None,
+    org_id: str | None = None,
+    document_id: str | None = None,
+) -> IngestResult:
+    """Embed trusted application text into the same org-scoped RAG store as PDFs."""
+    if not text.strip():
+        raise IngestPipelineError("Knowledge text is empty")
+    if chunk_size < 1 or chunk_overlap < 0 or chunk_overlap >= chunk_size:
+        raise IngestPipelineError("Invalid chunking settings")
+    chunks = chunk_text(text, chunk_size, chunk_overlap)
+    if not chunks:
+        raise IngestPipelineError("Chunking produced no segments")
+    api_key = resolve_openai_api_key(openai_api_key)
+    embeddings = embed_openai(
+        OpenAI(api_key=api_key),
+        chunks,
+        model=embedding_model,
+        batch_size=batch_size,
+        dimensions=dimensions,
+    )
+    ids = [f"{chunk_id_prefix}_{index}" for index in range(len(chunks))]
+    metadatas = [
+        {
+            "chunk_index": index,
+            "chunk_id_prefix": chunk_id_prefix,
+            "source_filename": filename,
+            "embedding_model": embedding_model,
+            **({"org_id": org_id} if org_id else {}),
+            **({"document_id": document_id} if document_id else {}),
+        }
+        for index in range(len(chunks))
+    ]
+    upsert_chroma(
+        chroma_dir=chroma_dir,
+        collection_name=collection,
+        embeddings=embeddings,
+        texts=chunks,
+        ids=ids,
+        metadatas=metadatas,
+        model_name=embedding_model,
+        reset_collection=False,
+    )
+    return IngestResult(
+        chunk_id_prefix=chunk_id_prefix,
+        filename=filename,
+        characters_extracted=len(text),
+        num_chunks=len(chunks),
+        embedding_dim=int(embeddings.shape[1]),
+        chroma_dir=str(chroma_dir.resolve()),
+        collection=collection,
+        embedding_model=embedding_model,
+    )

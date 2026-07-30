@@ -43,31 +43,31 @@ def tools() -> list[dict]:
                 "description": "Save a sample callback request only after the caller explicitly confirms the details.",
                 "parameters": {
                     "type": "object",
-                "properties": {
-                    "farmer_name": {"type": "string"},
-                    "phone_number": {"type": "string"},
+                    "properties": {
+                        "farmer_name": {"type": "string"},
+                        "phone_number": {"type": "string"},
                         "county": {"type": "string"},
                         "service_date": {"type": "string", "description": "YYYY-MM-DD"},
-                    "acreage": {"type": "number"},
-                    "implement": {"type": "string"},
-                    "confirmed": {
-                        "type": "boolean",
-                        "const": True,
-                        "description": "True only after the caller confirms all repeated details.",
+                        "acreage": {"type": "number"},
+                        "implement": {"type": "string"},
+                        "confirmed": {
+                            "type": "boolean",
+                            "const": True,
+                            "description": "True only after the caller confirms all repeated details.",
+                        },
                     },
+                    "required": [
+                        "farmer_name",
+                        "phone_number",
+                        "county",
+                        "service_date",
+                        "acreage",
+                        "implement",
+                        "confirmed",
+                    ],
+                    "additionalProperties": False,
                 },
-                "required": [
-                    "farmer_name",
-                    "phone_number",
-                    "county",
-                    "service_date",
-                    "acreage",
-                    "implement",
-                    "confirmed",
-                ],
-                "additionalProperties": False,
             },
-        },
         },
     ]
 

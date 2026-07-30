@@ -93,7 +93,10 @@ def web():
         max_generate_length: int = Field(default=800, ge=1, le=2000)
         temperature: float = Field(default=1.0, ge=0.0, le=2.0)
         cfg_value: float = Field(default=1.5, ge=0.0, le=5.0)
-        seed: int | None = None
+        # Keep the reference voice stable across independently generated
+        # streaming sentences. Callers may still explicitly opt into a
+        # different deterministic seed.
+        seed: int | None = 20260730
         response_format: Literal["pcm"] = "pcm"
 
     async def _bytes_to_latents(server, encoded: str, audio_format: str, field: str) -> bytes:

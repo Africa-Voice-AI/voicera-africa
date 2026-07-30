@@ -60,6 +60,7 @@ def _hf_token_from_secret() -> None:
 @app.function(
     image=nanovllm_image,
     gpu=GPU_TYPE,
+    min_containers=1,
     timeout=900,
     scaledown_window=1200,
     secrets=[hf_secret],

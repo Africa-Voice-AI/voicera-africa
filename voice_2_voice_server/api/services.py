@@ -425,6 +425,12 @@ def create_tts_service(
     }
     provider = provider_map.get(provider.lower(), provider)
 
+    # Migrate existing Msingi-configured phone agents to Nano automatically
+    # when the accelerated Modal endpoint is available. New agents can still
+    # select Nano explicitly; this prevents older agents from bypassing it.
+    if provider == "Msingi" and os.getenv("NANOVLLM_VOXCPM_URL"):
+        provider = "NanoVLLMVoxCPM"
+
     if provider == "NanoVLLMVoxCPM":
         return NanoVllmVoxCPMTTSService(sample_rate=16000)
     

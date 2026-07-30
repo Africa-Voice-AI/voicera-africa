@@ -341,7 +341,12 @@ def _synthesize(config: Dict[str, Any], text: str) -> Optional[str]:
 
 def _uses_nanovllm_tts(config: Dict[str, Any]) -> bool:
     provider = str((config.get("tts_model") or {}).get("name") or "").lower()
-    return provider in {"nanovllmvoxcpm", "nano-vllm-voxcpm"}
+    if provider in {"nanovllmvoxcpm", "nano-vllm-voxcpm"}:
+        return True
+    # Existing production agents were created with the Msingi provider before
+    # Nano was introduced. Once an operator configures the Nano endpoint, use
+    # it for those agents too instead of silently leaving the faster path idle.
+    return provider == "msingi" and bool(settings.NANOVLLM_VOXCPM_URL)
 
 
 def _iter_tts_pcm(config: Dict[str, Any], text: str):

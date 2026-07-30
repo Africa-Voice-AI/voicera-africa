@@ -10,8 +10,9 @@ import argparse
 import hashlib
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-KNOWLEDGE_FILE = ROOT / "examples" / "hello_tractor_mvp_knowledge.md"
+# Keep the seed data beside this script: Render builds from ``voicera_backend``
+# and therefore cannot see files stored at the repository-level ``examples/``.
+KNOWLEDGE_FILE = Path(__file__).with_name("hello_tractor_mvp_knowledge.md")
 AGENT_ID = "hello_tractor_mvp"
 
 

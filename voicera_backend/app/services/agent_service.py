@@ -132,6 +132,26 @@ def fetch_agents_of_org(org_id: str) -> List[Dict[str, Any]]:
         logger.error(f"Error fetching agents: {str(e)}")
         return []
 
+
+def fetch_agents_visible_to_org(org_id: str) -> List[Dict[str, Any]]:
+    """Return an organization's agents plus deliberately shared MVPs.
+
+    A shared agent remains owned by its source organization. This only controls
+    dashboard discovery; write and operational routes still enforce ownership.
+    """
+    try:
+        db = get_database()
+        agent_table = db["AgentConfig"]
+        return list(agent_table.find({
+            "$or": [
+                {"org_id": org_id},
+                {"is_shared_mvp": True},
+            ]
+        }))
+    except Exception as e:
+        logger.error(f"Error fetching visible agents: {str(e)}")
+        return []
+
 def update_agent_config(agent_type: str, agent_data: AgentConfigUpdate) -> Dict[str, Any]:
     """
     Update agent config.

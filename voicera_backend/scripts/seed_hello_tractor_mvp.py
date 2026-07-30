@@ -124,6 +124,7 @@ def main() -> None:
                 "agent_id": agent_id,
                 "org_id": args.org_id,
                 "agent_category": "voicera_telephony",
+                "is_shared_mvp": True,
                 "agent_config": {
                     "language": "Swahili",
                     "greeting_message": "Habari! Mimi ni msaidizi wa Hello Tractor wa majaribio. Naweza kukusaidia kuangalia huduma ya trekta au kuweka ombi la kupigiwa simu.",

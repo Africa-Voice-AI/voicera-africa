@@ -71,6 +71,7 @@ class AgentConfigResponse(BaseModel):
     telephony_provider: Optional[str] = None
     vobiz_app_id: Optional[str] = None
     vobiz_answer_url: Optional[str] = None
+    is_shared_mvp: bool = False
     updated_at: Optional[str] = None
 
 class AgentConfigUpdate(BaseModel):

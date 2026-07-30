@@ -113,7 +113,10 @@ async def get_agents_by_org(
     current_user: Dict[str, Any] = Depends(get_current_user)
 ):
     """
-    Get all agents for a given organization (protected endpoint).
+    Get all agents visible to a given organization (protected endpoint).
+
+    This includes agents owned by the organization and intentionally shared
+    MVPs. Shared agents are read-only outside their owner organization.
     """
     if org_id != current_user["org_id"]:
         raise HTTPException(
@@ -121,7 +124,7 @@ async def get_agents_by_org(
             detail="Not authorized to access this organization's agents"
         )
     
-    agents = agent_service.fetch_agents_of_org(org_id)
+    agents = agent_service.fetch_agents_visible_to_org(org_id)
     return agents
 
 

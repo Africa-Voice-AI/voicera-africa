@@ -14,11 +14,24 @@ from app.routers.web_agent import (
     _stream_completion_with_tools,
 )
 from app.services.agent_tools import AgentToolError, _execute_hello_tractor_mvp, build_openai_tools
+from app.services import agent_service
 from rag_system.ingest_pipeline import ingest_text
 from scripts.seed_hello_tractor_mvp import tools
 
 
 class HelloTractorMvpTests(unittest.TestCase):
+    def test_shared_mvp_is_visible_alongside_org_agents(self) -> None:
+        collection = unittest.mock.Mock()
+        collection.find.return_value = []
+        database = {"AgentConfig": collection}
+        with patch("app.services.agent_service.get_database", return_value=database):
+            agent_service.fetch_agents_visible_to_org("another-org")
+
+        self.assertEqual(
+            collection.find.call_args.args[0],
+            {"$or": [{"org_id": "another-org"}, {"is_shared_mvp": True}]},
+        )
+
     def test_bundled_text_is_chunked_and_embedded(self) -> None:
         embeddings = np.ones((2, 3), dtype=np.float32)
         with (

@@ -128,7 +128,16 @@ def main() -> None:
                 "agent_config": {
                     "language": "Swahili",
                     "greeting_message": "Habari! Mimi ni msaidizi wa Hello Tractor wa majaribio. Naweza kukusaidia kuangalia huduma ya trekta au kuweka ombi la kupigiwa simu.",
-                    "system_prompt": "Wewe ni msaidizi wa sauti wa Hello Tractor MVP unaozungumza Kiswahili. Tumia knowledge base. Usiahidi trekta, bei, au booking halisi. Kabla ya kuhifadhi ombi, soma maelezo kwa mkulima na upate ridhaa wazi. Jibu kwa sentensi fupi moja au mbili.",
+                    "system_prompt": (
+                        "Wewe ni msaidizi wa sauti wa Hello Tractor MVP unaozungumza Kiswahili. "
+                        "Tumia knowledge base. Usiahidi trekta, bei, au booking halisi. "
+                        "Kabla ya kuhifadhi ombi, soma maelezo kwa mkulima na upate ridhaa wazi. "
+                        "Jibu kwa sentensi fupi moja au mbili. "
+                        # Voice-output rules: replies are spoken by TTS, so formatting is noise
+                        "Usitumie orodha, nambari za orodha, nyota, alama za maandishi, wala emoji "
+                        "- majibu yako yatasomwa kwa sauti. "
+                        "Malizia kila jibu kwa swali fupi linalomsogeza mkulima mbele."
+                    ),
                     "llm_model": {"name": "OpenAI", "model": "gpt-4o-mini", "args": {"max_tokens": 220, "temperature": 0.2}},
                     "stt_model": {"name": "Msingi", "model": "sauti-asr"},
                     "tts_model": tts_model,

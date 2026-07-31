@@ -324,7 +324,29 @@ def _llm_reply(
         return f"Nimekusikia ukisema: {transcript}", False, f"LLM error: {exc}"
 
 
+def _tts_ready_text(text: str) -> str:
+    """Make LLM output speakable: drop markdown, list markers, links, emoji.
+
+    Agents whose prompts lack voice rules produce numbered lists and **bold**;
+    reading that aloud wastes synthesis time and sounds broken.
+    """
+    t = text
+    t = re.sub(r"```.*?```", " ", t, flags=re.S)
+    t = re.sub(r"`([^`]*)`", r"\1", t)
+    t = re.sub(r"\*\*([^*]+)\*\*", r"\1", t)
+    t = re.sub(r"\*([^*\n]+)\*", r"\1", t)
+    t = re.sub(r"__([^_]+)__", r"\1", t)
+    t = re.sub(r"^#{1,6}\s*", "", t, flags=re.M)
+    t = re.sub(r"^\s*(?:[-*•]|\d+[.)])\s+", "", t, flags=re.M)
+    t = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", t)
+    t = re.sub(r"[\U0001F300-\U0001FAFF☀-➿️]", "", t)
+    return re.sub(r"[ \t]+", " ", t).strip()
+
+
 def _synthesize(config: Dict[str, Any], text: str) -> Optional[str]:
+    text = _tts_ready_text(text)
+    if not text:
+        return None
     url = settings.MSINGI_TTS_URL.rstrip("/") + "/tts"
     tts_config = config.get("tts_model") or {}
     payload = {
@@ -351,6 +373,9 @@ def _uses_nanovllm_tts(config: Dict[str, Any]) -> bool:
 
 def _iter_tts_pcm(config: Dict[str, Any], text: str):
     """Yield PCM16 chunks from the configured streaming TTS service."""
+    text = _tts_ready_text(text)
+    if not text:
+        return
     tts_config = config.get("tts_model") or {}
     if _uses_nanovllm_tts(config):
         base_url = settings.NANOVLLM_VOXCPM_URL.rstrip("/")
@@ -597,15 +622,17 @@ def stream_turn(agent_id: str, request: StreamRequest):
                     reply += delta
                     sentence_buf += delta
                     yield ev({"type": "delta", "text": delta})
-                    # Pipeline TTS: synthesize each sentence as soon as it
-                    # completes. For the FIRST utterance also break at a clause
-                    # boundary (comma/colon) so speech starts on a short phrase
-                    # instead of waiting for a whole sentence - TTS time scales
-                    # with length, so this is the biggest cut to time-to-voice.
+                    # Pipeline TTS. First chunk breaks at the first clause
+                    # boundary so speech starts on a short phrase (best
+                    # time-to-first-audio). Later chunks accumulate to ~90+
+                    # chars before synthesis: every TTS call pays a fixed
+                    # overhead (the reference clip is re-encoded per call), so
+                    # many short sentences cost far more total time than a few
+                    # grouped ones.
                     while request.speak:
                         pattern = (
                             r"^(.{12,}?[,;:.!?])(\s+)" if not audio_jobs
-                            else r"^(.+?[.!?])(\s+)"
+                            else r"^(.{90,}?[.!?])(\s+)"
                         )
                         match = re.search(pattern, sentence_buf, flags=re.S)
                         if not match:

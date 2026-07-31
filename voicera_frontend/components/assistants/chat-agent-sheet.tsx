@@ -138,13 +138,17 @@ export function ChatAgentSheet({
     setVoiceState(m)
   }
 
-  // Open: load agent meta + greeting; pre-warm the speech GPUs
+  // Open: load agent meta + greeting; pre-warm the speech GPUs and KEEP them
+  // warm while the chat stays open (they scale down after idle, which shows
+  // up as a sudden 10s+ ASR spike mid-conversation).
   useEffect(() => {
     if (!open || !agentId) return
     setMessages([])
     setInput("")
     setStatus("")
-    fetch(`/api/web-agent/warmup`, { method: "POST" }).catch(() => {})
+    const warm = () => fetch(`/api/web-agent/warmup`, { method: "POST" }).catch(() => {})
+    warm()
+    const warmTimer = setInterval(warm, 4 * 60_000)
     fetch(`/api/web-agent/${encodeURIComponent(agentId)}`)
       .then((r) => r.json())
       .then((m: AgentMeta) => {
@@ -154,6 +158,7 @@ export function ChatAgentSheet({
         }
       })
       .catch(() => setMeta(null))
+    return () => clearInterval(warmTimer)
   }, [open, agentId])
 
   useEffect(() => {

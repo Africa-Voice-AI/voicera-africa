@@ -60,7 +60,10 @@ def _hf_token_from_secret() -> None:
 @app.function(
     image=nanovllm_image,
     gpu=GPU_TYPE,
-    min_containers=1,
+    # Default to scale-to-zero: min_containers=1 keeps an A10G running 24/7
+    # (~$26/day). For a scheduled demo, deploy with NANOVLLM_MIN_CONTAINERS=1
+    # to pin a warm GPU, and redeploy with 0 (or `modal app stop`) afterwards.
+    min_containers=int(os.environ.get("NANOVLLM_MIN_CONTAINERS", "0")),
     timeout=900,
     scaledown_window=1200,
     secrets=[hf_secret],

@@ -59,6 +59,85 @@ class SpeakRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=4000)
 
 
+class ToolExecuteRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=64)
+    arguments: Dict[str, Any] = Field(default_factory=dict)
+
+
+# Realtime pipeline voices (VoxCPM ultimate-clone speakers). Agent tts_model.speaker
+# values come from the turn-based Chatterbox provider and don't line up with these
+# keys, so only pass one through when it happens to match; otherwise default.
+REALTIME_VOICE_KEYS = {"male", "female", "female1", "female2"}
+DEFAULT_REALTIME_VOICE = "male"
+
+SEARCH_KNOWLEDGE_BASE_TOOL = {
+    "type": "function",
+    "name": "search_knowledge_base",
+    "description": (
+        "Search this agent's knowledge base for information relevant to the "
+        "caller's question. Use it whenever the answer might be in uploaded "
+        "documents rather than general knowledge."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "query": {"type": "string", "description": "What to search for."},
+        },
+        "required": ["query"],
+    },
+}
+
+
+def _realtime_tools(config: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Flatten build_openai_tools' nested Chat-Completions schema into the
+    Realtime API's flat `session.tools` shape, plus a knowledge-base tool
+    when the agent has one enabled."""
+    tools = [
+        {"type": "function", **tool["function"]}
+        for tool in build_openai_tools(config)
+    ]
+    document_ids = [
+        str(document_id)
+        for document_id in (config.get("knowledge_document_ids") or [])
+        if document_id
+    ]
+    if config.get("knowledge_base_enabled") and document_ids:
+        tools.append(SEARCH_KNOWLEDGE_BASE_TOOL)
+    return tools
+
+
+def _search_knowledge_base(config: Dict[str, Any], arguments: Dict[str, Any]) -> Dict[str, Any]:
+    query = str(arguments.get("query") or "").strip()
+    if not query:
+        return {"ok": False, "error": "query is required"}
+    org_id = config.get("org_id")
+    document_ids = [
+        str(document_id)
+        for document_id in (config.get("knowledge_document_ids") or [])
+        if document_id
+    ]
+    if not org_id or not document_ids:
+        return {"ok": True, "excerpts": []}
+    try:
+        chunks = knowledge_service.retrieve_chunks_for_query(
+            org_id=str(org_id),
+            question=query,
+            document_ids=document_ids,
+            top_k=int(config.get("knowledge_top_k", 3) or 3),
+        )
+    except (knowledge_service.KnowledgeRetrievalError, TypeError, ValueError) as exc:
+        return {"ok": False, "error": str(exc)}
+    excerpts = [
+        {
+            "text": str(chunk.get("text") or "")[:2000],
+            "source": chunk.get("source_filename") or chunk.get("document_id") or "knowledge_base",
+        }
+        for chunk in chunks
+        if str(chunk.get("text") or "").strip()
+    ]
+    return {"ok": True, "excerpts": excerpts}
+
+
 def _agent_config(agent_id: str) -> Dict[str, Any]:
     doc = agent_service.fetch_agent_config_by_id(agent_id)
     if not doc:
@@ -430,6 +509,41 @@ def get_web_agent(agent_id: str) -> Dict[str, Any]:
             org_id and integration_service.get_openai_api_key_for_org(org_id)
         ),
     }
+
+
+@router.get("/{agent_id}/realtime-session")
+def realtime_session(agent_id: str) -> Dict[str, Any]:
+    """Bootstrap info for the realtime (streaming) voice transport: where to
+    connect and what `session.update` to send right after opening the socket.
+
+    No secrets here — just the wss URL plus this agent's persona/tool schema,
+    safe to hand to the browser. Tool *execution* (and any partner secrets)
+    stays server-side via /execute-tool.
+    """
+    config = _agent_config(agent_id)
+    voice = (config.get("tts_model") or {}).get("speaker") or ""
+    voice = voice.lower() if voice.lower() in REALTIME_VOICE_KEYS else DEFAULT_REALTIME_VOICE
+    return {
+        "wss_url": settings.REALTIME_WSS_URL,
+        "instructions": config.get("system_prompt") or DEFAULT_SYSTEM_PROMPT,
+        "voice": voice,
+        "greeting": config.get("greeting_message") or "Habari! Nikusaidieje?",
+        "tools": _realtime_tools(config),
+    }
+
+
+@router.post("/{agent_id}/execute-tool")
+def execute_tool_endpoint(agent_id: str, request: ToolExecuteRequest) -> Dict[str, Any]:
+    """Run one function-call requested by the realtime pipeline over the
+    browser's WebSocket. Keeps partner secrets and the host allowlist
+    server-side even though the audio socket itself is browser-to-Modal."""
+    config = _agent_config(agent_id)
+    if request.name == "search_knowledge_base":
+        return _search_knowledge_base(config, request.arguments)
+    try:
+        return execute_tool(config, request.name, request.arguments)
+    except AgentToolError as exc:
+        return {"ok": False, "error": str(exc)}
 
 
 @router.post("/{agent_id}/chat")

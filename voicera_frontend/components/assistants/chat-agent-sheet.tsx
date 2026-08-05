@@ -47,51 +47,47 @@ interface AgentMeta {
 
 type VoiceState = "off" | "listening" | "capturing" | "processing" | "speaking"
 
-// --- Voice activity detection tuning (hands-free turn taking) ---
-const VAD_START_RMS = 0.02
-const VAD_END_RMS = 0.012
-const VAD_START_MS = 180
-const VAD_END_MS = 850
-const MIN_VOICED_MS = 350
-const PRE_ROLL_CHUNKS = 8 // ~0.7s kept before speech onset
+// The realtime pipeline runs internally at 16kHz mono PCM16 and does not
+// accept arbitrary declared input rates, so the mic capture is resampled to
+// 16kHz client-side before every chunk is sent — regardless of the browser's
+// native AudioContext rate (typically 44.1/48kHz).
+const REALTIME_SAMPLE_RATE = 16000
 
-function buildWavBlob(chunks: Float32Array[], sampleRate: number): Blob {
-  const total = chunks.reduce((n, c) => n + c.length, 0)
-  const buffer = new ArrayBuffer(44 + total * 2)
-  const view = new DataView(buffer)
-  const w = (off: number, s: string) => {
-    for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i))
+function resampleTo16k(input: Float32Array, srcRate: number): Float32Array {
+  if (srcRate === REALTIME_SAMPLE_RATE) return input
+  const ratio = srcRate / REALTIME_SAMPLE_RATE
+  const outLength = Math.max(1, Math.floor(input.length / ratio))
+  const output = new Float32Array(outLength)
+  for (let i = 0; i < outLength; i++) {
+    const srcIndex = i * ratio
+    const i0 = Math.floor(srcIndex)
+    const i1 = Math.min(i0 + 1, input.length - 1)
+    const frac = srcIndex - i0
+    output[i] = input[i0] * (1 - frac) + input[i1] * frac
   }
-  w(0, "RIFF")
-  view.setUint32(4, 36 + total * 2, true)
-  w(8, "WAVE")
-  w(12, "fmt ")
-  view.setUint32(16, 16, true)
-  view.setUint16(20, 1, true)
-  view.setUint16(22, 1, true)
-  view.setUint32(24, sampleRate, true)
-  view.setUint32(28, sampleRate * 2, true)
-  view.setUint16(32, 2, true)
-  view.setUint16(34, 16, true)
-  w(36, "data")
-  view.setUint32(40, total * 2, true)
-  let off = 44
-  for (const c of chunks) {
-    for (let i = 0; i < c.length; i++) {
-      const s = Math.max(-1, Math.min(1, c[i]))
-      view.setInt16(off, s < 0 ? s * 0x8000 : s * 0x7fff, true)
-      off += 2
-    }
-  }
-  return new Blob([buffer], { type: "audio/wav" })
+  return output
 }
 
-async function blobToB64(blob: Blob): Promise<string> {
-  const bytes = new Uint8Array(await blob.arrayBuffer())
+function pcm16Base64(samples: Float32Array): string {
+  const buffer = new ArrayBuffer(samples.length * 2)
+  const view = new DataView(buffer)
+  for (let i = 0, off = 0; i < samples.length; i++, off += 2) {
+    const s = Math.max(-1, Math.min(1, samples[i]))
+    view.setInt16(off, s < 0 ? s * 0x8000 : s * 0x7fff, true)
+  }
+  const bytes = new Uint8Array(buffer)
   let bin = ""
   for (let i = 0; i < bytes.length; i += 0x8000)
     bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
   return btoa(bin)
+}
+
+interface RealtimeSessionBootstrap {
+  wss_url: string
+  instructions: string
+  voice: string
+  greeting: string
+  tools: Array<Record<string, unknown>>
 }
 
 export function ChatAgentSheet({
@@ -116,18 +112,17 @@ export function ChatAgentSheet({
   const pcmSourcesRef = useRef<Set<AudioBufferSourceNode>>(new Set())
   const pcmEndTimeRef = useRef(0)
 
-  // Sequential playback queue for pipelined sentence audio
+  // Sequential playback queue for pipelined sentence audio (typed-chat path)
   const audioQueueRef = useRef<string[]>([])
   const playingRef = useRef(false)
   const streamDoneRef = useRef(true)
 
-  // VAD machine state lives in refs: the audio callback fires ~12x/sec
+  // Realtime voice transport — turn-taking (speech_started/stopped, barge-in)
+  // is decided server-side by the pipeline's own VAD; the client just streams
+  // mic audio continuously and reacts to the events it gets back.
   const modeRef = useRef<VoiceState>("off")
-  const ringRef = useRef<Float32Array[]>([])
-  const utterRef = useRef<Float32Array[]>([])
-  const speechMsRef = useRef(0)
-  const silenceMsRef = useRef(0)
-  const voicedMsRef = useRef(0)
+  const wsRef = useRef<WebSocket | null>(null)
+  const assistantStartedRef = useRef(false)
   const messagesRef = useRef<Msg[]>([])
   messagesRef.current = messages
 
@@ -397,10 +392,123 @@ export function ChatAgentSheet({
     }
   }
 
+  // ---------- realtime voice transport ----------
+  function startAssistantBubble() {
+    assistantStartedRef.current = true
+    setMessages((m) => [...m, { role: "assistant", content: "", streaming: true }])
+  }
+
+  function appendAssistantClause(text: string) {
+    if (!assistantStartedRef.current) startAssistantBubble()
+    setMessages((m) => {
+      const copy = [...m]
+      const last = copy[copy.length - 1]
+      if (last?.role === "assistant" && last.streaming) {
+        copy[copy.length - 1] = {
+          ...last,
+          content: last.content ? `${last.content} ${text}` : text,
+        }
+      }
+      return copy
+    })
+  }
+
+  function finalizeAssistantBubble() {
+    if (!assistantStartedRef.current) return
+    assistantStartedRef.current = false
+    setMessages((m) => {
+      const copy = [...m]
+      const last = copy[copy.length - 1]
+      if (last?.role === "assistant" && last.streaming) {
+        copy[copy.length - 1] = { ...last, streaming: false }
+      }
+      return copy
+    })
+  }
+
+  async function handleFunctionCall(evt: Record<string, unknown>) {
+    if (!agentId) return
+    const name = String(evt.name || "")
+    const callId = String(evt.call_id || "")
+    let args: Record<string, unknown> = {}
+    try {
+      args = JSON.parse(String(evt.arguments || "{}"))
+    } catch {
+      /* malformed arguments — send empty object through */
+    }
+    let output: unknown
+    try {
+      const res = await fetch(`/api/web-agent/${encodeURIComponent(agentId)}/execute-tool`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, arguments: args }),
+      })
+      output = await res.json()
+    } catch (err) {
+      output = { ok: false, error: err instanceof Error ? err.message : "tool execution failed" }
+    }
+    const ws = wsRef.current
+    if (!ws || ws.readyState !== WebSocket.OPEN) return
+    ws.send(
+      JSON.stringify({
+        type: "conversation.item.create",
+        item: { type: "function_call_output", call_id: callId, output: JSON.stringify(output) },
+      })
+    )
+    ws.send(JSON.stringify({ type: "response.create" }))
+  }
+
+  function handleRealtimeEvent(evt: Record<string, unknown>) {
+    switch (evt.type) {
+      case "input_audio_buffer.speech_started":
+        if (modeRef.current === "speaking") stopPlayback() // barge-in
+        setMode("capturing")
+        setStatus("Ongea…")
+        break
+      case "input_audio_buffer.speech_stopped":
+        setMode("processing")
+        setStatus("Inafikiria…")
+        break
+      case "conversation.item.input_audio_transcription.completed":
+        if (evt.transcript) {
+          setMessages((m) => [...m, { role: "user", content: String(evt.transcript) }])
+        }
+        break
+      case "response.created":
+        streamDoneRef.current = false
+        break
+      case "response.output_audio.delta":
+        if (evt.delta) enqueuePcmAudio(String(evt.delta), REALTIME_SAMPLE_RATE)
+        break
+      case "response.output_audio_transcript.done":
+        if (evt.transcript) appendAssistantClause(String(evt.transcript))
+        break
+      case "response.function_call_arguments.done":
+        void handleFunctionCall(evt)
+        break
+      case "response.done":
+        streamDoneRef.current = true
+        finalizeAssistantBubble()
+        maybeFinishSpeaking()
+        break
+      case "error": {
+        const message = (evt.error as { message?: string } | undefined)?.message
+        setStatus(message || "Error")
+        break
+      }
+      default:
+        break
+    }
+  }
+
   // ---------- hands-free conversation ----------
   async function startConversation() {
     if (modeRef.current !== "off" || !agentId) return
     try {
+      const bootstrapRes = await fetch(`/api/web-agent/${encodeURIComponent(agentId)}/realtime-session`)
+      if (!bootstrapRes.ok) throw new Error("realtime-session bootstrap failed")
+      const bootstrap: RealtimeSessionBootstrap = await bootstrapRes.json()
+
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       })
@@ -410,69 +518,53 @@ export function ChatAgentSheet({
       const source = ctx.createMediaStreamSource(stream)
       const proc = ctx.createScriptProcessor(4096, 1, 1)
       procRef.current = proc
-      ringRef.current = []
-      speechMsRef.current = 0
-      silenceMsRef.current = 0
-      voicedMsRef.current = 0
 
-      const chunkMs = (4096 / ctx.sampleRate) * 1000
+      const ws = new WebSocket(bootstrap.wss_url)
+      wsRef.current = ws
+      assistantStartedRef.current = false
+
+      ws.onopen = () => {
+        ws.send(
+          JSON.stringify({
+            type: "session.update",
+            session: {
+              type: "realtime",
+              instructions: bootstrap.instructions,
+              tools: bootstrap.tools,
+              audio: { output: { voice: bootstrap.voice } },
+            },
+          })
+        )
+        setMode("listening")
+        setStatus("Nakusikiliza… ongea tu, kama simu")
+      }
+      ws.onmessage = (event) => {
+        try {
+          handleRealtimeEvent(JSON.parse(event.data))
+        } catch {
+          /* ignore malformed frames */
+        }
+      }
+      ws.onerror = () => setStatus("Muunganisho umeshindikana / connection error")
+      ws.onclose = () => {
+        if (modeRef.current !== "off") endConversation()
+      }
 
       proc.onaudioprocess = (e) => {
-        const mode = modeRef.current
-        if (mode === "off" || mode === "processing") return
+        if (modeRef.current === "off" || ws.readyState !== WebSocket.OPEN) return
         const data = new Float32Array(e.inputBuffer.getChannelData(0))
-        let sum = 0
-        for (let i = 0; i < data.length; i++) sum += data[i] * data[i]
-        const rms = Math.sqrt(sum / data.length)
-
-        ringRef.current.push(data)
-        if (ringRef.current.length > PRE_ROLL_CHUNKS) ringRef.current.shift()
-
-        if (mode === "listening" || mode === "speaking") {
-          if (rms > VAD_START_RMS) speechMsRef.current += chunkMs
-          else speechMsRef.current = 0
-          if (speechMsRef.current >= VAD_START_MS) {
-            // Barge-in: user talks over the agent - cut playback + stream
-            if (mode === "speaking") {
-              stopPlayback()
-              abortRef.current?.abort()
-            }
-            utterRef.current = [...ringRef.current]
-            voicedMsRef.current = speechMsRef.current
-            silenceMsRef.current = 0
-            speechMsRef.current = 0
-            setMode("capturing")
-            setStatus("Ongea…")
-          }
-        } else if (mode === "capturing") {
-          utterRef.current.push(data)
-          if (rms > VAD_END_RMS) {
-            silenceMsRef.current = 0
-            voicedMsRef.current += chunkMs
-          } else {
-            silenceMsRef.current += chunkMs
-          }
-          if (silenceMsRef.current >= VAD_END_MS) {
-            const voiced = voicedMsRef.current
-            const chunks = utterRef.current
-            utterRef.current = []
-            if (voiced >= MIN_VOICED_MS) {
-              setMode("processing")
-              void sendUtterance(chunks, ctx.sampleRate)
-            } else {
-              setMode("listening")
-              setStatus("Nakusikiliza…")
-            }
-          }
-        }
+        const resampled = resampleTo16k(data, ctx.sampleRate)
+        ws.send(
+          JSON.stringify({ type: "input_audio_buffer.append", audio: pcm16Base64(resampled) })
+        )
       }
 
       source.connect(proc)
       proc.connect(ctx.destination) // keeps processor alive; outputs silence
-      setMode("listening")
-      setStatus("Nakusikiliza… ongea tu, kama simu")
     } catch {
       setStatus("Ruhusu matumizi ya kipaza sauti / allow microphone access")
+      wsRef.current?.close()
+      wsRef.current = null
     }
   }
 
@@ -486,13 +578,11 @@ export function ChatAgentSheet({
     streamRef.current = null
     audioCtxRef.current?.close().catch(() => {})
     audioCtxRef.current = null
+    const ws = wsRef.current
+    wsRef.current = null
+    ws?.close()
+    assistantStartedRef.current = false
     setStatus("")
-  }
-
-  async function sendUtterance(chunks: Float32Array[], sampleRate: number) {
-    setStatus("Inasikia…")
-    const audio_b64 = await blobToB64(buildWavBlob(chunks, sampleRate))
-    await runStream({ audio_b64, mime_type: "audio/wav", speak: true })
   }
 
   const orbClass =

@@ -55,6 +55,12 @@ services:
       # Optional accelerated Nano-vLLM VoxCPM endpoint on Modal.
       - key: NANOVLLM_VOXCPM_URL
         sync: false
+      # Realtime (streaming) speech-to-speech pipeline — isolated Modal clone
+      # of hf-sts-test's s2s-pipeline-voxcpm-sft, used by the web-agent voice
+      # channel's WebSocket transport. Redeploy via
+      # hf-sts-test/speech-to-speech/scripts/run_modal_voxcpm_voicera.sh deploy
+      - key: REALTIME_WSS_URL
+        value: wss://korir--s2s-pipeline-voxcpm-sft-voicera-serve.modal.run/v1/realtime?model=local
 
   - type: web
     name: voicera-frontend

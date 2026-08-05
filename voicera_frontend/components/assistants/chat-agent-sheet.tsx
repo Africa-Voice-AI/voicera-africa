@@ -45,7 +45,7 @@ interface AgentMeta {
   llm_configured?: boolean
 }
 
-type VoiceState = "off" | "listening" | "capturing" | "processing" | "speaking"
+type VoiceState = "off" | "connecting" | "listening" | "capturing" | "processing" | "speaking"
 
 // The realtime pipeline runs internally at 16kHz mono PCM16 and does not
 // accept arbitrary declared input rates, so the mic capture is resampled to
@@ -503,7 +503,12 @@ export function ChatAgentSheet({
 
   // ---------- hands-free conversation ----------
   async function startConversation() {
+    // Guard set synchronously (before any await) so a second click while
+    // still connecting — e.g. during a slow Modal cold start — is a no-op
+    // instead of opening a second WebSocket against a single-session pool.
     if (modeRef.current !== "off" || !agentId) return
+    setMode("connecting")
+    setStatus("Inaunganisha…")
     try {
       const bootstrapRes = await fetch(`/api/web-agent/${encodeURIComponent(agentId)}/realtime-session`)
       if (!bootstrapRes.ok) throw new Error("realtime-session bootstrap failed")
@@ -562,9 +567,8 @@ export function ChatAgentSheet({
       source.connect(proc)
       proc.connect(ctx.destination) // keeps processor alive; outputs silence
     } catch {
+      endConversation()
       setStatus("Ruhusu matumizi ya kipaza sauti / allow microphone access")
-      wsRef.current?.close()
-      wsRef.current = null
     }
   }
 
@@ -588,7 +592,7 @@ export function ChatAgentSheet({
   const orbClass =
     voiceState === "capturing"
       ? "bg-red-500 shadow-red-300 scale-110"
-      : voiceState === "processing"
+      : voiceState === "processing" || voiceState === "connecting"
         ? "bg-amber-500 shadow-amber-300"
         : voiceState === "speaking"
           ? "bg-blue-500 shadow-blue-300"
@@ -697,7 +701,7 @@ export function ChatAgentSheet({
                 <div
                   className={`relative h-16 w-16 rounded-full flex items-center justify-center text-white shadow-lg transition-all duration-200 ${orbClass}`}
                 >
-                  {voiceState === "processing" ? (
+                  {voiceState === "processing" || voiceState === "connecting" ? (
                     <Loader2 className="h-7 w-7 animate-spin" />
                   ) : voiceState === "speaking" ? (
                     <Volume2 className="h-7 w-7" />
@@ -707,6 +711,7 @@ export function ChatAgentSheet({
                 </div>
               </div>
               <div className="text-sm text-slate-600 min-w-24">
+                {voiceState === "connecting" && "Inaunganisha…"}
                 {voiceState === "listening" && "Nakusikiliza…"}
                 {voiceState === "capturing" && "Ongea…"}
                 {voiceState === "processing" && "Inafikiria…"}

@@ -16,7 +16,7 @@ from app.routers.web_agent import (
 from app.services.agent_tools import AgentToolError, _execute_hello_tractor_mvp, build_openai_tools
 from app.services import agent_service
 from rag_system.ingest_pipeline import ingest_text
-from scripts.seed_hello_tractor_mvp import tools
+from scripts.seed_hello_tractor_mvp import SYSTEM_PROMPT, tools
 
 
 class HelloTractorMvpTests(unittest.TestCase):
@@ -85,9 +85,22 @@ class HelloTractorMvpTests(unittest.TestCase):
         schemas = build_openai_tools({"tools": tools()})
         self.assertEqual(
             [schema["function"]["name"] for schema in schemas],
-            ["check_tractor_availability", "create_tractor_service_request"],
+            [
+                "check_tractor_availability",
+                "get_service_price_estimate",
+                "find_booking_agent",
+                "check_request_status",
+                "create_tractor_service_request",
+            ],
         )
         self.assertTrue(all("request" not in schema for schema in schemas))
+
+    def test_prompt_tells_the_model_to_mirror_the_callers_language(self) -> None:
+        prompt = SYSTEM_PROMPT.lower()
+        self.assertIn("mirror the caller's language mix", prompt)
+        self.assertIn("switch with them", prompt)
+        # A prompt that names one output language would defeat the mirroring rule.
+        self.assertNotIn("always reply in", prompt)
 
     def test_request_requires_explicit_confirmation(self) -> None:
         arguments = {
@@ -97,6 +110,7 @@ class HelloTractorMvpTests(unittest.TestCase):
             "service_date": (date.today() + timedelta(days=3)).isoformat(),
             "acreage": 4,
             "implement": "plough",
+            "land_condition": "cultivated",
             "confirmed": False,
         }
         with self.assertRaisesRegex(AgentToolError, "must confirm"):
@@ -105,6 +119,78 @@ class HelloTractorMvpTests(unittest.TestCase):
                 "create_tractor_service_request",
                 arguments,
             )
+
+    def test_availability_reports_ward_pooling_and_repeats_itself(self) -> None:
+        arguments = {
+            "county": "nakuru",
+            "service_date": (date.today() + timedelta(days=5)).isoformat(),
+            "implement": "plowing",
+        }
+        first = _execute_hello_tractor_mvp({}, "check_tractor_availability", arguments)
+        second = _execute_hello_tractor_mvp({}, "check_tractor_availability", arguments)
+
+        self.assertTrue(first["available"])
+        self.assertEqual(first["service"], "ploughing")
+        self.assertEqual(first["pool_threshold_acres"], 61.8)
+        self.assertEqual(first["pool_ready"], first["pooled_acres"] >= 61.8)
+        # A demo that answers differently on a retry reads as broken to a partner.
+        self.assertEqual(first, second)
+
+    def test_uncovered_county_is_reported_rather_than_invented(self) -> None:
+        result = _execute_hello_tractor_mvp(
+            {},
+            "check_tractor_availability",
+            {
+                "county": "Turkana",
+                "service_date": (date.today() + timedelta(days=5)).isoformat(),
+                "implement": "plough",
+            },
+        )
+
+        self.assertFalse(result["available"])
+        self.assertEqual(result["reason"], "county_not_covered_in_demo")
+
+    def test_virgin_land_is_priced_above_cultivated_land(self) -> None:
+        base = {"county": "Narok", "implement": "kulima", "acreage": 4}
+        cultivated = _execute_hello_tractor_mvp(
+            {}, "get_service_price_estimate", {**base, "land_condition": "cultivated"}
+        )
+        virgin = _execute_hello_tractor_mvp(
+            {}, "get_service_price_estimate", {**base, "land_condition": "virgin"}
+        )
+
+        self.assertEqual(cultivated["service"], "ploughing")
+        self.assertGreater(virgin["per_acre_low"], cultivated["per_acre_low"])
+        self.assertEqual(cultivated["total_high"], cultivated["per_acre_high"] * 4)
+
+    def test_unknown_service_is_not_given_a_made_up_price(self) -> None:
+        result = _execute_hello_tractor_mvp(
+            {},
+            "get_service_price_estimate",
+            {
+                "county": "Kiambu",
+                "implement": "kusafirisha mahindi",
+                "acreage": 2,
+                "land_condition": "cultivated",
+            },
+        )
+
+        self.assertFalse(result["priced"])
+        self.assertEqual(result["reason"], "no_indicative_band_for_this_service")
+
+    def test_status_lookup_reports_a_missing_reference(self) -> None:
+        collection = unittest.mock.Mock()
+        collection.find_one.return_value = None
+        with patch(
+            "app.database.get_database",
+            return_value={"HelloTractorMvpRequests": collection},
+        ):
+            result = _execute_hello_tractor_mvp(
+                {}, "check_request_status", {"reference": "ht-demo-12345678"}
+            )
+
+        self.assertFalse(result["found"])
+        self.assertEqual(collection.find_one.call_args.args[0]["reference"], "HT-DEMO-12345678")
 
     def test_tool_round_streams_the_final_answer(self) -> None:
         first_round = [
@@ -184,6 +270,7 @@ class HelloTractorMvpTests(unittest.TestCase):
             "service_date": (date.today() + timedelta(days=3)).isoformat(),
             "acreage": 4,
             "implement": "plough",
+            "land_condition": "cultivated",
             "confirmed": True,
         }
         with patch("app.database.get_database", return_value=database):

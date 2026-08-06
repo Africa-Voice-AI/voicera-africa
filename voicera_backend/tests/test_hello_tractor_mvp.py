@@ -16,7 +16,7 @@ from app.routers.web_agent import (
 from app.services.agent_tools import AgentToolError, _execute_hello_tractor_mvp, build_openai_tools
 from app.services import agent_service
 from rag_system.ingest_pipeline import ingest_text
-from scripts.seed_hello_tractor_mvp import SYSTEM_PROMPT, tools
+from scripts.seed_hello_tractor_mvp import GREETING, SYSTEM_PROMPT, tools
 
 
 class HelloTractorMvpTests(unittest.TestCase):
@@ -101,6 +101,24 @@ class HelloTractorMvpTests(unittest.TestCase):
         self.assertIn("switch with them", prompt)
         # A prompt that names one output language would defeat the mirroring rule.
         self.assertNotIn("always reply in", prompt)
+
+    def test_prompt_makes_the_model_spell_numbers_itself(self) -> None:
+        # Nano-vLLM VoxCPM applies no text normalisation, so digits reaching TTS
+        # are read unpredictably. The model has to spell them, in the language it
+        # is speaking that turn.
+        prompt = SYSTEM_PROMPT.lower()
+        self.assertIn("never write digits", prompt)
+        self.assertIn("in the language you are speaking", prompt)
+        self.assertIn("elfu tatu mia tano", prompt)
+
+    def test_seeded_speech_contains_no_digits(self) -> None:
+        # Anything shipped as spoken text has to follow the rule it sets.
+        for label, spoken in (("greeting", GREETING), ("prompt examples", SYSTEM_PROMPT)):
+            with self.subTest(label):
+                self.assertFalse(
+                    any(character.isdigit() for character in spoken),
+                    f"{label} contains a digit the TTS would read literally",
+                )
 
     def test_request_requires_explicit_confirmation(self) -> None:
         arguments = {

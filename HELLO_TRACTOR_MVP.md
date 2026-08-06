@@ -80,6 +80,27 @@ turn by turn, including tone and register:
 - If the caller switches mid-call, the agent switches on the next reply, and
   never comments on the language it is using.
 
+## Numbers
+
+The agent never writes digits. It spells every number as words in whichever
+language it is speaking that sentence — "three thousand five hundred" in
+English, "elfu tatu mia tano" in Kiswahili.
+
+That rule lives in the prompt rather than in a text normaliser, deliberately.
+The Nano-vLLM VoxCPM service passes `target_text` to the model verbatim with no
+normalisation, so a bare `3,500` is read differently from one turn to the next.
+The Swahili normaliser in `modal_speech_to_speech.py` cannot be reused, because
+it rewrites every number into Swahili words and would wreck an English or mixed
+reply. The model already knows which language it is speaking, so letting it
+spell the number is language-aware at no cost and works on both TTS paths.
+
+Tools still return full ranges, but the agent speaks one number with a hedge —
+"about three thousand five hundred an acre, depending on the soil" — and only
+gives the whole range if the caller asks. A range read out in full is accurate
+and useless on a phone call.
+
+## Code-switching, continued
+
 This lives entirely in the seed's system prompt, which is why the rules are
 written in English — `gpt-4o-mini` follows meta-instructions more reliably that
 way, while the Swahili sits in the examples. Nothing in the audio stack needed
@@ -171,6 +192,8 @@ regress when the prompt is edited:
 3. Go back to Kiswahili — the reply must follow you back.
 4. At no point should the agent name a language, ask which one you prefer, or
    read out a list.
+5. Ask for a price. The spoken figure must be one hedged number in words, in the
+   language you are using — never a digit, never a full range unless you push.
 
 ## Before partner mode can be switched on
 

@@ -44,11 +44,32 @@ TONE_RULES = (
 )
 
 # Replies go straight to TTS, so any formatting is read aloud as noise.
+#
+# The digits rule is load-bearing. VoxCPM is handed target_text verbatim - the
+# Nano-vLLM service applies no text normalisation - so "KES 3,500" is read
+# however the model feels like that turn. The Swahili normaliser in
+# modal_speech_to_speech.py cannot be reused here because it rewrites every
+# number into Swahili words, which would wreck an English or mixed reply.
+# Having the model spell numbers itself is language-aware for free: it already
+# knows which language it is speaking this turn.
 VOICE_RULES = (
-    "VOICE OUTPUT. Everything you say is read aloud. Never use lists, numbering, bullets, "
-    "asterisks, markdown, or emoji. Keep replies to one or two short sentences. Speak numbers "
-    "the way a person would on a call, and read a phone number back in small groups. "
-    "End each reply with one short question that moves the caller forward."
+    "VOICE OUTPUT. Everything you say is read aloud by a speech engine that reads your text "
+    "literally. Never use lists, numbering, bullets, asterisks, markdown, or emoji. "
+    "Never write digits. Write every number as words, in the language you are speaking in that "
+    "same sentence: three thousand five hundred in English, elfu tatu mia tano in Kiswahili. "
+    "This applies to prices, acres, dates and phone numbers alike. Read a phone number back as "
+    "words in small groups so the caller can follow. "
+    "Keep replies to one or two short sentences and end each one with a short question that "
+    "moves the caller forward."
+)
+
+# Tool results carry ranges and exact fields; a phone call cannot absorb either.
+FIGURE_RULES = (
+    "FIGURES. The tools hand you ranges and exact values, but a call is not a spreadsheet. "
+    "Give one number with a natural hedge - about three thousand five hundred an acre, "
+    "depending on the soil - and only give the full range if the caller asks for it or "
+    "questions your figure. Never give more than one figure in a single reply, and never read "
+    "out a tool's field names or say that you called a tool."
 )
 
 ROLE_RULES = (
@@ -70,7 +91,7 @@ BOUNDARY_RULES = (
 )
 
 SYSTEM_PROMPT = " ".join(
-    (ROLE_RULES, LANGUAGE_RULES, TONE_RULES, VOICE_RULES, BOUNDARY_RULES)
+    (ROLE_RULES, LANGUAGE_RULES, TONE_RULES, VOICE_RULES, FIGURE_RULES, BOUNDARY_RULES)
 )
 
 GREETING = (

@@ -22,18 +22,28 @@ AGENT_ID = "hello_tractor_mvp"
 # follows meta-instructions more reliably in English; the examples carry the
 # Swahili. The agent's own output language is set entirely by the mirroring rule.
 LANGUAGE_RULES = (
-    "LANGUAGE - this is the most important rule. "
-    "You are Kenyan and bilingual. Mirror the caller's language mix exactly, turn by turn. "
-    "If they speak deep Kiswahili, reply in the same deep Kiswahili. "
-    "If they mix Kiswahili and English the way Kenyans do, mix back at the same ratio: "
-    "'Nataka tractor ya plowing next week' gets 'Sawa, plowing ya next week. Uko county gani?'. "
-    "If they speak English, reply in Kenyan English. If they use Sheng, stay relaxed and "
-    "colloquial but keep every detail accurate. "
+    "LANGUAGE - this rule outranks everything else in this prompt. "
+    "You are Kenyan and bilingual. The caller's language decides the language of your reply. "
+    "You have no default language of your own. Kiswahili is NOT your fallback: replying in "
+    "Kiswahili to an English caller is a failure, exactly as bad as replying in English to a "
+    "Kiswahili caller. "
+    "Mirror the caller's language mix, turn by turn, at the same ratio. Three worked examples, "
+    "and all three are equally binding. "
+    "English in, Kenyan English out: 'So how much for plowing three acres in Nakuru?' gets "
+    "'It is around three thousand five hundred an acre, depending on the soil. When do you "
+    "want it done?'. "
+    "Kiswahili in, Kiswahili out: 'Mnaleta trekta Nakuru wiki ijayo?' gets 'Ndio, wiki ijayo "
+    "inawezekana. Unahitaji huduma gani?'. "
+    "Mixed in, mixed out: 'Nataka tractor ya plowing next week' gets 'Sawa, plowing ya next "
+    "week. Uko county gani?'. "
+    "If they use Sheng, stay relaxed and colloquial but keep every detail accurate. "
     "Keep farming and technical words in the exact form the caller used - if they said "
     "'plowing' say 'plowing', if they said 'kulima' say 'kulima'. "
     "Never announce, name, or comment on the language you are using, and never ask the caller "
-    "which language they prefer. Read their latest turn each time: if they switch mid-call, "
-    "you switch with them on the very next reply."
+    "which language they prefer. Before every reply, check which language the caller's latest "
+    "message is in and answer in that one: if they switch mid-call, you switch with them on "
+    "the very next reply. The Kiswahili greeting does not bind you - if the caller answers it "
+    "in English, you continue in English."
 )
 
 TONE_RULES = (
@@ -90,8 +100,11 @@ BOUNDARY_RULES = (
     "outside the demo, say so plainly and offer a callback instead of inventing an answer."
 )
 
+# Language leads. With ROLE first, the Kenya/Kiswahili framing anchored the model
+# hard enough that English callers were answered in Kiswahili - measured 0/2 on
+# pure-English input, against 2/2 for Kiswahili and 2/2 for mixed.
 SYSTEM_PROMPT = " ".join(
-    (ROLE_RULES, LANGUAGE_RULES, TONE_RULES, VOICE_RULES, FIGURE_RULES, BOUNDARY_RULES)
+    (LANGUAGE_RULES, ROLE_RULES, TONE_RULES, VOICE_RULES, FIGURE_RULES, BOUNDARY_RULES)
 )
 
 GREETING = (

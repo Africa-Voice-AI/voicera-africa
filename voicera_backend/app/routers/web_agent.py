@@ -13,6 +13,7 @@ import json
 import queue
 import re
 import time
+from datetime import date
 from typing import Any, Dict, Iterator, List, Optional
 
 import requests
@@ -126,6 +127,22 @@ def _messages_for_turn(
     config: Dict[str, Any], history: List[Dict[str, str]], transcript: str
 ) -> List[Dict[str, str]]:
     messages = [{"role": "system", "content": config.get("system_prompt") or DEFAULT_SYSTEM_PROMPT}]
+    # Callers say "Friday" and "next week"; tools want YYYY-MM-DD. Without a date
+    # anchor the model guesses, tools reject the past date, and it burns the
+    # tool-round budget retrying until the turn collapses.
+    today = date.today()
+    messages.append(
+        {
+            "role": "system",
+            "content": (
+                f"Today is {today:%A, %d %B %Y} ({today:%Y-%m-%d}). Resolve relative dates the "
+                f"caller gives you - today, tomorrow, Friday, next week - against this date, and "
+                f"pass tools an absolute YYYY-MM-DD date that is not in the past. If a caller "
+                f"names a weekday that has already passed this week, take them to mean the next "
+                f"one. Never say a date is in the past unless the caller explicitly named one."
+            ),
+        }
+    )
     for turn in history[-12:]:
         if turn.get("role") in ("user", "assistant") and turn.get("content"):
             messages.append({"role": turn["role"], "content": str(turn["content"])[:2000]})

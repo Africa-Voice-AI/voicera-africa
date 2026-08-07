@@ -323,6 +323,14 @@ class HelloTractorMvpTests(unittest.TestCase):
         self.assertEqual(post.call_args.args[0], "https://tts.test/generate")
         self.assertEqual(post.call_args.kwargs["json"]["response_format"], "pcm")
 
+    def test_turn_carries_a_date_anchor_for_relative_dates(self) -> None:
+        # Callers say "Friday"; tools require YYYY-MM-DD and reject past dates.
+        # Without today's date the model guesses and burns the tool-round budget.
+        messages = _messages_for_turn({"system_prompt": "Be concise."}, [], "Friday please")
+        anchors = [m for m in messages if m["role"] == "system" and "Today is" in m["content"]]
+        self.assertEqual(len(anchors), 1)
+        self.assertIn(date.today().isoformat(), anchors[0]["content"])
+
 
 if __name__ == "__main__":
     unittest.main()

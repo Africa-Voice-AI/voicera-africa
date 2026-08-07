@@ -271,7 +271,56 @@ Available without architectural change, roughly in order of impact:
 
 ---
 
-## 9. Current status
+## 9. Measured performance
+
+Measured 7 August 2026 against the deployed web voice channel. Medians of nine
+samples per figure, warm containers. Test audio was synthesised by the
+platform's own TTS and fed back as ASR input, so these are latency figures;
+recognition accuracy on real phone audio is not measured here.
+
+### 9.1 Time to first audio
+
+The figure that determines whether a conversation feels natural — how long the
+caller waits before hearing anything. Audio is streamed sentence by sentence, so
+this is well below the time to render a whole reply.
+
+| Turn type | Time to first audio |
+|---|---|
+| Normal reply | 1.6 – 2.8s |
+| Reply requiring a tool call | ~4.5s |
+| **Median, all turns** | **1.84s** |
+| First call after idle (cold container) | 10.9s |
+
+The tool-call penalty is the second LLM completion: the model calls the tool,
+the result comes back, and only then does it compose the sentence to speak. This
+is the largest remaining conversational-quality issue and is why filler audio
+during tool execution is a priority.
+
+### 9.2 Stage breakdown
+
+Full turn, from end of caller speech to complete synthesised reply:
+
+| Stage | Median |
+|---|---|
+| Speech to text | 0.49s |
+| Language model | 1.25s |
+| Text to speech | 3.92s |
+| **Complete turn** | **6.28s** |
+
+Speech synthesis is roughly two thirds of the turn. It is the correct target for
+any latency work; ASR and the language model are already fast. Note that the
+6.28s figure is when the *entire* reply has finished rendering — the caller
+began hearing it at around 1.8s.
+
+### 9.3 Cold start
+
+166 seconds for the TTS model to load into a cold GPU container, consistent with
+a 9.5 GB model. This is the figure behind the scale-to-zero tradeoff in section
+8.4 and is a one-off per container, not per call.
+
+---
+
+## 10. Current status
 
 | Component | Status |
 |---|---|
@@ -285,18 +334,33 @@ Available without architectural change, roughly in order of impact:
 | Streaming telephony channel | Built |
 | Turn-based telephony channel | Functional; tool calling and retrieval not yet wired in |
 | Partner live-mode integration | Blocked on partner API contract |
-| Latency benchmark, dated | Instrumentation built; measurement run outstanding |
-| Code-switch accuracy evaluation | Not started |
+| Latency benchmark, dated | Measured 7 August 2026, section 9 |
+| Code-switch accuracy evaluation | First measurement taken, section 10.1 |
 | Load and concurrency testing | Not started |
+
+### 10.1 Language mirroring, measured
+
+Sixteen scripted turns against the deployed agent, 7 August 2026:
+
+| Caller speaks | Agent matches |
+|---|---|
+| Kiswahili | 4/4 |
+| Kiswahili–English mix | 4/4 |
+| English | 6/8 |
+
+Kiswahili and mixed input are handled reliably. Pure English is not yet: one
+reply returned in Kiswahili, and one turn failed outright. Both are prompt and
+robustness issues rather than design problems, and this is a first measurement
+on a capability that is days old. It is recorded here rather than rounded up.
 
 **Nearest engineering priorities**
 
 1. Bring the turn-based telephony channel to parity — tool calling, retrieval,
    and a common TTS path across all channels
-2. Reduce perceived latency during tool calls, which currently produce a silent
-   gap while the second completion runs
-3. Publish dated end-to-end latency figures per channel
-4. Evaluate code-switch handling empirically rather than by inspection
+2. Fill the silence during tool calls, measured at ~4.5s to first audio against
+   ~1.8s for a normal turn
+3. Close the English-mirroring gap and add a repeatable evaluation
+4. Load and concurrency testing
 
 ---
 

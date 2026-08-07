@@ -6,7 +6,7 @@ topology, and cost structure for the Voicera Africa voice-agent platform.
 **Audience:** Partner and funder technical review.
 
 This document describes the platform as built. Where something is in progress or
-not yet started, it says so explicitly — the status table in section 9 is the
+not yet started, it says so explicitly — the status table in section 10 is the
 authoritative summary.
 
 ---
@@ -149,7 +149,7 @@ cannot support barge-in, and tool calling and retrieval are not yet wired into
 it.
 
 Bringing the turn-based channel to parity with the streaming channels is the
-main open engineering item and is described in section 9.
+main open engineering item and is described in section 10.
 
 ---
 
@@ -364,7 +364,7 @@ on a capability that is days old. It is recorded here rather than rounded up.
 
 ---
 
-## 10. Data handling
+## 11. Data handling
 
 Voice agents capture what callers say, which for a booking line includes names
 and phone numbers. Current posture:
@@ -384,7 +384,7 @@ are open items to be settled per deployment.
 
 ---
 
-## 11. Open questions for partners
+## 12. Open questions for partners
 
 For any partner integration to move from simulation to live:
 

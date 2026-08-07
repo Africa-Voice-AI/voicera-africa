@@ -16,7 +16,7 @@ dashboard.
 - 🗣️ **Sauti Swahili speech stack** on Modal GPUs: `msingiai/sauti-asr` (STT)
   and `msingiai/sauti-tts-swahili-voxcpm` — a full supervised fine-tune of
   VoxCPM2 on a ~500-hour Swahili corpus, **trained on the CINECA Leonardo
-  supercomputer** (4× A100-64GB, see [CINECA_FINETUNING_GUIDE.md](CINECA_FINETUNING_GUIDE.md)) —
+  supercomputer** (4× A100-64GB; the fine-tuning guide lives in the separate documents repository (`voicera-docs`)) —
   plain-Swahili CER 0.007, zero-shot voice cloning (female/male reference
   voices), and Swahili number/currency normalization.
 - ⚡ **Streaming pipeline** like modern voice modes: ASR → LLM token deltas →

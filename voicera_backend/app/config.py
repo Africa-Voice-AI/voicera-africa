@@ -54,6 +54,15 @@ class Settings:
     # NanoVLLMVoxCPM TTS provider, web voice uses its raw PCM stream.
     NANOVLLM_VOXCPM_URL: str = os.getenv("NANOVLLM_VOXCPM_URL", "")
 
+    # Realtime (streaming) speech-to-speech pipeline — isolated clone of the
+    # hf-sts-test s2s-pipeline-voxcpm-sft Modal app, deployed under the app
+    # name "s2s-pipeline-voxcpm-sft-voicera" so it never collides with the
+    # original. Used by the web-agent voice channel's WebSocket transport.
+    REALTIME_WSS_URL: str = os.getenv(
+        "REALTIME_WSS_URL",
+        "wss://korir--s2s-pipeline-voxcpm-sft-voicera-serve.modal.run/v1/realtime?model=local",
+    )
+
     # Vobiz API Configuration
     VOBIZ_API_BASE_URL: str = os.getenv("VOBIZ_API_BASE_URL", "https://api.vobiz.ai/api/v1")
     VOBIZ_ACCOUNT_ID: str = os.getenv("VOBIZ_ACCOUNT_ID", "")

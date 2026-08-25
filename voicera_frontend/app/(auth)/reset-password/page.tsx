@@ -70,7 +70,7 @@ function ResetPasswordForm() {
 
   if (!token) {
     return (
-      <div className="fixed inset-0 w-full h-full min-h-screen bg-slate-50 flex">
+      <div className="flex min-h-dvh w-full overflow-y-auto bg-slate-50">
         {/* Left Panel - Branding */}
         <div className="hidden lg:flex lg:w-1/2 bg-slate-900 p-12 flex-col justify-between">
           <div>
@@ -97,7 +97,7 @@ function ResetPasswordForm() {
         </div>
 
         {/* Right Panel - Invalid Link Message */}
-        <div className="flex-1 flex flex-col justify-center p-8">
+        <div className="flex flex-1 flex-col justify-center px-4 py-6 sm:p-8">
           <div className="w-full max-w-md mx-auto">
             {/* Mobile Logo */}
             <div className="lg:hidden flex items-center gap-3 mb-8 justify-center">
@@ -160,7 +160,7 @@ function ResetPasswordForm() {
 
   if (success) {
     return (
-      <div className="fixed inset-0 w-full h-full min-h-screen bg-slate-50 flex">
+      <div className="flex min-h-dvh w-full overflow-y-auto bg-slate-50">
         {/* Left Panel - Branding */}
         <div className="hidden lg:flex lg:w-1/2 bg-slate-900 p-12 flex-col justify-between">
           <div>
@@ -187,7 +187,7 @@ function ResetPasswordForm() {
         </div>
 
         {/* Right Panel - Success Message */}
-        <div className="flex-1 flex flex-col justify-center p-8">
+        <div className="flex flex-1 flex-col justify-center px-4 py-6 sm:p-8">
           <div className="w-full max-w-md mx-auto">
             {/* Mobile Logo */}
             <div className="lg:hidden flex items-center gap-3 mb-8 justify-center">
@@ -229,7 +229,7 @@ function ResetPasswordForm() {
   }
 
   return (
-    <div className="fixed inset-0 w-full h-full min-h-screen bg-slate-50 flex">
+    <div className="flex min-h-dvh w-full overflow-y-auto bg-slate-50">
       {/* Left Panel - Branding */}
       <div className="hidden lg:flex lg:w-1/2 bg-slate-900 p-12 flex-col justify-between">
         <div>
@@ -256,7 +256,7 @@ function ResetPasswordForm() {
       </div>
 
       {/* Right Panel - Reset Password Form */}
-      <div className="flex-1 flex flex-col justify-center p-8">
+      <div className="flex flex-1 flex-col justify-center px-4 py-6 sm:p-8">
         <div className="w-full max-w-md mx-auto">
           {/* Mobile Logo */}
           <div className="lg:hidden flex items-center gap-3 mb-8 justify-center">
@@ -388,7 +388,7 @@ function ResetPasswordForm() {
 
 export default function ResetPasswordPage() {
   return (
-    <div className="fixed inset-0 w-full h-full min-h-screen bg-slate-50">
+    <div className="min-h-dvh w-full bg-slate-50">
       <Suspense fallback={
         <div className="w-full h-full flex items-center justify-center">
           <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
@@ -399,4 +399,3 @@ export default function ResetPasswordPage() {
     </div>
   )
 }
-

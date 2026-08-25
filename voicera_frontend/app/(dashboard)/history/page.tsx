@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/tooltip"
 import { getMeetings, getMeetingDetails, type Meeting, type MeetingDetails } from "@/lib/api"
 import { MeetingDetailSheet } from "@/components/history/meeting-detail-sheet"
+import { useIsMobile } from "@/hooks/use-mobile"
 import {
   Calendar as CalendarIcon,
   SlidersHorizontal,
@@ -44,6 +45,7 @@ import autoTable from "jspdf-autotable"
 function HistoryPageContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
+  const isMobile = useIsMobile()
 
   const [meetings, setMeetings] = useState<Meeting[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -334,7 +336,6 @@ function HistoryPageContent() {
     setCallStatusFilterOpen(true)
   }
 
-  // Format helper functions - Updated to use IST timezone
   const formatDate = (dateString?: string) => {
     if (!dateString) return "-"
     try {
@@ -344,9 +345,8 @@ function HistoryPageContent() {
         utcString = dateString + 'Z'
       }
       const date = new Date(utcString)
-      // Convert UTC to IST (Asia/Kolkata)
-      const istTime = toZonedTime(date, "Asia/Kolkata")
-      return format(istTime, "dd/MM/yy, hh:mm:ss a")
+      const localTime = toZonedTime(date, "Africa/Nairobi")
+      return format(localTime, "dd/MM/yy, hh:mm:ss a")
     } catch {
       return dateString
     }
@@ -498,17 +498,17 @@ function HistoryPageContent() {
   }
 
   return (
-    <div className="flex flex-col h-screen bg-slate-50/50">
+    <div className="flex h-full min-h-0 min-w-0 flex-col bg-slate-50/50">
       {/* Header */}
-      <header className="flex h-14 items-center gap-4 border-b border-slate-200 bg-white px-5 lg:px-8 sticky top-0 z-10">
+      <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-4 border-b border-slate-200 bg-white px-4 sm:px-5 lg:px-8">
         <h1 className="text-xl font-semibold text-slate-900">History</h1>
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 overflow-auto">
+      <main className="min-h-0 flex-1 overflow-auto">
         {/* Action Bar */}
-        <div className="flex items-center justify-between px-5 lg:px-8 py-4 bg-white border-b border-slate-200">
-          <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-4 sm:px-5 lg:px-8">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
             {/* Date Range Button */}
             {mounted && (
               <Popover open={dateRangeOpen} onOpenChange={setDateRangeOpen}>
@@ -539,7 +539,7 @@ function HistoryPageContent() {
                         setDateRangeOpen(false)
                       }
                     }}
-                    numberOfMonths={2}
+                    numberOfMonths={isMobile ? 1 : 2}
                     initialFocus
                   />
                   {dateRange.from && (
@@ -779,10 +779,10 @@ function HistoryPageContent() {
         )}
 
         {/* Data Table */}
-        <div className="px-5 lg:px-8 py-4">
-          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+        <div className="px-4 py-4 sm:px-5 lg:px-8">
+          <div className="overflow-x-auto overscroll-x-contain rounded-xl border border-slate-200 bg-white">
             {/* Table Header */}
-            <div className="grid grid-cols-7 gap-3 px-5 py-3 bg-slate-50 border-b border-slate-200 text-sm font-medium text-slate-600">
+            <div className="grid min-w-[900px] grid-cols-7 gap-3 border-b border-slate-200 bg-slate-50 px-5 py-3 text-sm font-medium text-slate-600">
               <div className="flex items-center gap-2">
                 Call Type
                 {mounted && (
@@ -1092,7 +1092,7 @@ function HistoryPageContent() {
                         handleMeetingClick(meeting)
                       }
                     }}
-                    className={`grid grid-cols-7 gap-3 px-5 py-4 border-b border-slate-100 items-center hover:bg-slate-50 ${
+                    className={`grid min-w-[900px] grid-cols-7 items-center gap-3 border-b border-slate-100 px-5 py-4 hover:bg-slate-50 ${
                       isBusy ? "cursor-default" : "cursor-pointer"
                     }`}
                   >

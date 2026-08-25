@@ -128,7 +128,7 @@ export default function AddMemberPage({ params }: PageProps) {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex">
+    <div className="flex min-h-dvh bg-slate-50">
       {/* Left Panel - Branding */}
       <AnimatePresence>
         <div className="hidden lg:flex lg:w-1/2 bg-[#8B5A2B] p-12 flex-col justify-between">
@@ -244,15 +244,15 @@ export default function AddMemberPage({ params }: PageProps) {
       </AnimatePresence>
 
       {/* Right Panel - Signup Form */}
-      <div className="flex-1 flex items-center justify-center p-8 overflow-auto" style={{ backgroundColor: "#f9f9f5" }}>
+      <div className="flex flex-1 items-start justify-center overflow-auto px-4 py-6 sm:items-center sm:p-8" style={{ backgroundColor: "#f9f9f5" }}>
         <motion.div
-          initial={{ opacity: 0, x: 60 }}
-          animate={{ opacity: 1, x: 0 }}
+          initial={{ opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
           transition={{ type: "spring", stiffness: 70, damping: 18, delay: 0.24 }}
-          className="w-full max-w-md bg-white rounded-lg p-8 shadow-lg"
+          className="my-auto w-full max-w-md rounded-2xl bg-white p-5 shadow-lg sm:p-8"
         >
           {/* Mobile Logo */}
-          <div className="lg:hidden flex items-center gap-3 mb-8 justify-center">
+          <div className="mb-6 flex items-center justify-center gap-3 sm:mb-8 lg:hidden">
             <div className="h-10 w-10 rounded-lg bg-slate-900 flex items-center justify-center">
               <svg
                 viewBox="0 0 24 24"
@@ -376,7 +376,8 @@ export default function AddMemberPage({ params }: PageProps) {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-0.5 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition-colors hover:text-slate-600"
                 >
                   {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
                 </button>

@@ -506,17 +506,17 @@ export function ChatAgentSheet({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="w-full sm:max-w-xl p-0 flex flex-col h-full">
-        <SheetHeader className="space-y-3 p-4 sm:p-6 border-b shrink-0">
+      <SheetContent side="right" className="flex h-dvh w-full min-w-0 flex-col gap-0 p-0 sm:max-w-xl">
+        <SheetHeader className="shrink-0 space-y-3 border-b p-4 pr-12 pt-[max(1rem,env(safe-area-inset-top))] sm:p-6 sm:pr-12">
           <div className="flex items-center gap-3">
             <div className="h-10 w-10 rounded-xl bg-emerald-100 flex items-center justify-center">
               <Bot className="h-5 w-5 text-emerald-600" />
             </div>
-            <div>
-              <SheetTitle className="text-left">
+            <div className="min-w-0">
+              <SheetTitle className="truncate text-left">
                 {agent ? getAgentDisplayName(agent) : "Agent"}
               </SheetTitle>
-              <SheetDescription className="text-left">
+              <SheetDescription className="text-left text-xs sm:text-sm">
                 Mazungumzo ya sauti au maandishi · {meta?.language || "Swahili"}
                 {meta && !meta.llm_configured && (
                   <span className="ml-2 text-amber-600">· echo mode (no LLM key)</span>
@@ -527,7 +527,7 @@ export function ChatAgentSheet({
         </SheetHeader>
 
         {/* Conversation */}
-        <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-3">
+        <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 space-y-3">
           {messages.length === 0 && (
             <p className="text-sm text-slate-400 text-center mt-10">
               Anza mazungumzo — bonyeza kitufe cha sauti au andika ujumbe.
@@ -595,7 +595,7 @@ export function ChatAgentSheet({
 
           {voiceState !== "off" ? (
             /* Live conversation mode: hands-free, like a phone call */
-            <div className="flex items-center justify-center gap-6 py-1">
+            <div className="flex items-center justify-center gap-3 py-1 sm:gap-6">
               <div className="relative flex items-center justify-center">
                 {(voiceState === "listening" || voiceState === "capturing") && (
                   <span
@@ -616,7 +616,7 @@ export function ChatAgentSheet({
                   )}
                 </div>
               </div>
-              <div className="text-sm text-slate-600 min-w-24">
+              <div className="min-w-20 text-xs text-slate-600 sm:min-w-24 sm:text-sm">
                 {voiceState === "listening" && "Nakusikiliza…"}
                 {voiceState === "capturing" && "Ongea…"}
                 {voiceState === "processing" && "Inafikiria…"}
@@ -628,6 +628,7 @@ export function ChatAgentSheet({
                 variant="outline"
                 className="h-12 px-4 rounded-xl border-red-200 text-red-600 hover:bg-red-50"
                 title="Maliza mazungumzo"
+                aria-label="Maliza mazungumzo"
               >
                 <PhoneOff className="h-5 w-5" />
               </Button>
@@ -640,6 +641,7 @@ export function ChatAgentSheet({
                 onClick={startConversation}
                 className="h-12 px-4 rounded-xl shrink-0 bg-emerald-600 hover:bg-emerald-700 text-white"
                 title="Anza mazungumzo ya sauti - hands-free"
+                aria-label="Anza mazungumzo ya sauti"
               >
                 <Mic className="h-5 w-5 sm:mr-2" />
                 <span className="hidden sm:inline">Ongea</span>
@@ -663,6 +665,7 @@ export function ChatAgentSheet({
                 disabled={busy || !input.trim()}
                 size="icon"
                 className="h-12 w-12 rounded-xl shrink-0 bg-slate-900 hover:bg-slate-800"
+                aria-label="Tuma ujumbe"
               >
                 {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Send className="h-5 w-5" />}
               </Button>

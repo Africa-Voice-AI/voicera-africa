@@ -81,9 +81,9 @@ export default function MeetingDetailPage() {
   }
 
   return (
-    <div className="flex flex-col h-screen bg-slate-50/50">
+    <div className="flex h-full min-h-0 min-w-0 flex-col bg-slate-50/50">
       {/* Header */}
-      <header className="flex h-14 items-center gap-4 border-b border-slate-200 bg-white px-5 lg:px-8 sticky top-0 z-10">
+      <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-4 border-b border-slate-200 bg-white px-4 sm:px-5 lg:px-8">
         <nav className="flex items-center gap-1.5 text-sm">
           <button
             onClick={() => router.back()}
@@ -97,7 +97,7 @@ export default function MeetingDetailPage() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 overflow-auto p-6 lg:p-8">
+      <main className="min-h-0 flex-1 overflow-auto p-4 sm:p-6 lg:p-8">
         {/* Loading State */}
         {isLoading && (
           <div className="flex items-center justify-center py-12">
@@ -110,8 +110,8 @@ export default function MeetingDetailPage() {
         {!isLoading && meeting && (
           <div className="max-w-6xl mx-auto">
             {/* Header Card */}
-            <div className="bg-white rounded-xl border border-slate-200 p-6 mb-6">
-              <div className="flex items-start justify-between mb-4">
+            <div className="mb-6 rounded-xl border border-slate-200 bg-white p-4 sm:p-6">
+              <div className="mb-4 flex flex-col items-start gap-3 sm:flex-row sm:justify-between">
                 <div className="flex items-center gap-3">
                   {meeting.inbound ? (
                     <PhoneIncoming className="h-6 w-6 text-blue-500" />
@@ -137,7 +137,7 @@ export default function MeetingDetailPage() {
                 </Button>
               </div>
 
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+              <div className="grid grid-cols-1 gap-4 text-sm min-[420px]:grid-cols-2 md:grid-cols-4">
                 <div>
                   <p className="text-slate-500 mb-1">Start Time</p>
                   <p className="font-medium text-slate-900">
@@ -171,16 +171,16 @@ export default function MeetingDetailPage() {
 
             {/* Tabs */}
             <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-              <TabsList className="grid w-full grid-cols-3 mb-6">
-                <TabsTrigger value="info" className="gap-2">
+              <TabsList className="mb-6 grid w-full grid-cols-3">
+                <TabsTrigger value="info" className="gap-1 px-1 text-xs sm:gap-2 sm:px-2 sm:text-sm">
                   <FileText className="h-4 w-4" />
                   Call Info
                 </TabsTrigger>
-                <TabsTrigger value="audio" className="gap-2">
+                <TabsTrigger value="audio" className="gap-1 px-1 text-xs sm:gap-2 sm:px-2 sm:text-sm">
                   <Volume2 className="h-4 w-4" />
                   Audio
                 </TabsTrigger>
-                <TabsTrigger value="transcript" className="gap-2">
+                <TabsTrigger value="transcript" className="gap-1 px-1 text-xs sm:gap-2 sm:px-2 sm:text-sm">
                   <FileText className="h-4 w-4" />
                   Transcript
                 </TabsTrigger>

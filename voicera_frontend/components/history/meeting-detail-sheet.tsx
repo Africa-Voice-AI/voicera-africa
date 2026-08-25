@@ -207,9 +207,8 @@ export function MeetingDetailSheet({
     if (!dateString) return "N/A"
     try {
       const date = new Date(dateString)
-      // Convert UTC to IST (UTC+5:30)
-      const istTime = toZonedTime(date, "Asia/Kolkata")
-      return format(istTime, "dd MMM yyyy, hh:mm a")
+      const localTime = toZonedTime(date, "Africa/Nairobi")
+      return format(localTime, "dd MMM yyyy, hh:mm a")
     } catch {
       return dateString
     }
@@ -348,7 +347,7 @@ export function MeetingDetailSheet({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="w-md sm:w-[480px] overflow-y-auto p-0 rounded-xl">
+      <SheetContent side="right" className="w-full overflow-y-auto overscroll-contain rounded-none p-0 sm:w-[480px] sm:max-w-[480px] sm:rounded-l-2xl">
         {/* HEADER - Minimal, action-focused */}
         <SheetHeader className="px-5 py-4 border-b border-slate-200 bg-white sticky top-0 z-10">
           <SheetTitle className="sr-only">Call Details</SheetTitle>

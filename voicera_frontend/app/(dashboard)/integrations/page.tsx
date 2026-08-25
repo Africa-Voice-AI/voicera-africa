@@ -319,7 +319,7 @@ export default function IntegrationsPage() {
   return (
     <div className="flex flex-1 flex-col h-full overflow-hidden">
       {/* Fixed Header */}
-      <div className="flex-shrink-0 p-6 pb-0 space-y-4">
+      <div className="shrink-0 space-y-4 p-4 pb-0 sm:p-6 sm:pb-0">
         {/* Page Header */}
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight">Integrations</h1>
@@ -351,9 +351,9 @@ export default function IntegrationsPage() {
                   {connectedProvidersList.map((provider) => (
                     <div
                       key={provider.id}
-                      className="flex items-center justify-between px-4 py-3 hover:bg-muted/50 transition-colors"
+                      className="flex items-center justify-between gap-2 px-3 py-3 transition-colors hover:bg-muted/50 sm:px-4"
                     >
-                      <div className="flex items-center gap-3">
+                      <div className="flex min-w-0 items-center gap-2 sm:gap-3">
                         {/* Connected indicator */}
                         <div className="flex items-center justify-center h-8 w-8 rounded-full bg-green-500/10">
                           <Check className="h-4 w-4 text-green-600" />
@@ -361,7 +361,7 @@ export default function IntegrationsPage() {
 
                         {/* Provider info */}
                         <div className="min-w-0">
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-1 sm:gap-2">
                             <span className="font-medium">{provider.name}</span>
                             <div className="flex gap-1">
                               {provider.capabilities.map((cap) => (
@@ -392,10 +392,10 @@ export default function IntegrationsPage() {
                         variant="outline"
                         size="sm"
                         onClick={() => openManageModal(provider)}
-                        className="gap-1.5"
+                        className="shrink-0 gap-1.5"
                       >
                         <Settings2 className="h-3.5 w-3.5" />
-                        Manage
+                        <span className="hidden sm:inline">Manage</span>
                       </Button>
                     </div>
                   ))}
@@ -419,7 +419,7 @@ export default function IntegrationsPage() {
           {/* Search and Filter */}
           <div className="flex flex-col sm:flex-row gap-3">
             {/* Search */}
-            <div className="relative flex-1 max-w-sm">
+            <div className="relative w-full flex-1 sm:max-w-sm">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
                 type="search"
@@ -461,7 +461,7 @@ export default function IntegrationsPage() {
 
       {/* Scrollable Provider Grid */}
       {!isLoading && (
-      <ScrollArea className="flex-1 px-6 pb-6">
+      <ScrollArea className="min-h-0 flex-1 px-4 pb-4 sm:px-6 sm:pb-6">
         <div className="pt-4">
           {availableProviders.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">

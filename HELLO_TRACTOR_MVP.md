@@ -26,13 +26,13 @@ pilot.
 2. From `voicera_backend`, run:
 
    ```bash
-   python scripts/seed_hello_tractor_mvp.py --org-id YOUR_ORG_ID
+   python -m scripts.seed_hello_tractor_mvp --org-id YOUR_ORG_ID
    ```
 
    To select the accelerated VoxCPM service immediately:
 
    ```bash
-   python scripts/seed_hello_tractor_mvp.py --org-id YOUR_ORG_ID --tts-provider nanovllm
+   python -m scripts.seed_hello_tractor_mvp --org-id YOUR_ORG_ID --tts-provider nanovllm
    ```
 
 3. In the dashboard, open **Hello Tractor MVP** and use **Talk to Agent**.

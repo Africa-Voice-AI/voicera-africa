@@ -15,6 +15,7 @@ import re
 import time
 from datetime import date
 from typing import Any, Dict, Iterator, List, Optional
+from urllib.parse import urlsplit
 
 import requests
 from fastapi import APIRouter, BackgroundTasks, HTTPException
@@ -460,7 +461,7 @@ def _synthesize(config: Dict[str, Any], text: str) -> Optional[str]:
 def _uses_nanovllm_tts(config: Dict[str, Any]) -> bool:
     provider = str((config.get("tts_model") or {}).get("name") or "").lower()
     if provider in {"nanovllmvoxcpm", "nano-vllm-voxcpm"}:
-        return True
+        return bool(settings.NANOVLLM_VOXCPM_URL)
     # Existing production agents were created with the Msingi provider before
     # Nano was introduced. Once an operator configures the Nano endpoint, use
     # it for those agents too instead of silently leaving the faster path idle.
@@ -888,4 +889,10 @@ def warmup(background_tasks: BackgroundTasks) -> Dict[str, Any]:
 
     background_tasks.add_task(_ping, settings.MSINGI_STT_URL)
     background_tasks.add_task(_ping, settings.MSINGI_TTS_URL)
+    if settings.NANOVLLM_VOXCPM_URL:
+        background_tasks.add_task(_ping, settings.NANOVLLM_VOXCPM_URL)
+    realtime = urlsplit(settings.REALTIME_WSS_URL)
+    if realtime.hostname and realtime.scheme in {"ws", "wss"}:
+        scheme = "https" if realtime.scheme == "wss" else "http"
+        background_tasks.add_task(_ping, f"{scheme}://{realtime.netloc}")
     return {"status": "warming"}

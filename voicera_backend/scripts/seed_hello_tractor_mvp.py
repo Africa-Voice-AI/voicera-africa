@@ -1,7 +1,7 @@
 """Seed one organization with the Hello Tractor sample agent and knowledge base.
 
 Run from ``voicera_backend`` after adding that organization's OpenAI key in
-Integrations: ``python scripts/seed_hello_tractor_mvp.py --org-id ORG_ID``.
+Integrations: ``python -m scripts.seed_hello_tractor_mvp --org-id ORG_ID``.
 """
 
 from __future__ import annotations
@@ -497,7 +497,7 @@ def main() -> None:
             raise RuntimeError(f"Hello Tractor knowledge ingest failed: {detail}")
         db["KnowledgeDocuments"].update_one(
             {"document_id": document_id, "org_id": args.org_id},
-            {"$set": {"source_sha256": knowledge_hash}},
+            {"$set": {"source_sha256": knowledge_hash, "source_text": knowledge}},
         )
     tts_model = (
         {"name": "NanoVLLMVoxCPM", "model": "openbmb/VoxCPM2"}
@@ -527,7 +527,7 @@ def main() -> None:
                     "greeting_message": GREETING,
                     "system_prompt": SYSTEM_PROMPT,
                     "llm_model": {"name": "OpenAI", "model": "gpt-4o-mini", "args": {"max_tokens": 220, "temperature": 0.2}},
-                    "stt_model": {"name": "Msingi", "model": "sauti-asr"},
+                    "stt_model": {"name": "Msingi", "model": "sauti-asr-v2.1"},
                     "tts_model": tts_model,
                     "knowledge_base_enabled": True,
                     "knowledge_document_ids": [document_id],

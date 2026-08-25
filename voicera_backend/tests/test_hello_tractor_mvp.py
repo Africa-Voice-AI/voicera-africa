@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import json
 import unittest
 from datetime import date, timedelta
 from pathlib import Path
@@ -7,14 +9,16 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
+from fastapi import BackgroundTasks
 
 from app.routers.web_agent import (
     _iter_tts_pcm,
     _messages_for_turn,
     _stream_completion_with_tools,
+    warmup,
 )
 from app.services.agent_tools import AgentToolError, _execute_hello_tractor_mvp, build_openai_tools
-from app.services import agent_service
+from app.services import agent_service, knowledge_service
 from rag_system.ingest_pipeline import ingest_text
 from scripts.preview_hello_tractor_mock import build_preview
 from scripts.seed_hello_tractor_mvp import GREETING, KNOWLEDGE_FILE, SYSTEM_PROMPT, main, tools
@@ -57,6 +61,62 @@ class HelloTractorMvpTests(unittest.TestCase):
         self.assertEqual(embed.call_args.kwargs["batch_size"], 100)
         self.assertIsNone(embed.call_args.kwargs["dimensions"])
         self.assertEqual(upsert.call_args.kwargs["ids"], ["document_0", "document_1"])
+
+    def test_bundled_knowledge_uses_mongo_fallback_when_chroma_is_missing(self) -> None:
+        collection = unittest.mock.Mock()
+        collection.find.return_value = [
+            {
+                "document_id": "document-1",
+                "original_filename": "hello.md",
+                "source_text": (
+                    "# Overview\nHello Tractor operates pilot hubs.\n\n"
+                    "## Kisumu booking agents\nAkinyi follows up farmer requests in Kisumu.\n\n"
+                    "## Busia hub managers\nNanjala oversees the Busia hub."
+                ),
+            }
+        ]
+        missing_directory = unittest.mock.Mock()
+        missing_directory.is_dir.return_value = False
+
+        with (
+            patch("app.services.knowledge_service.get_database", return_value={"KnowledgeDocuments": collection}),
+            patch("app.services.knowledge_service.resolve_openai_key_for_org", return_value="test-key"),
+            patch("app.services.knowledge_service.chroma_dir_for_org", return_value=missing_directory),
+        ):
+            chunks = knowledge_service.retrieve_chunks_for_query(
+                org_id="org-1",
+                question="Which booking agent handles Kisumu farmer requests?",
+                document_ids=["document-1"],
+                top_k=1,
+            )
+
+        self.assertEqual(len(chunks), 1)
+        self.assertIn("Akinyi", chunks[0]["text"])
+        self.assertEqual(
+            collection.find.call_args.args[0],
+            {
+                "org_id": "org-1",
+                "status": "ready",
+                "source_text": {"$exists": True},
+                "document_id": {"$in": ["document-1"]},
+            },
+        )
+
+    def test_trusted_text_stays_available_when_vector_ingest_fails(self) -> None:
+        collection = unittest.mock.Mock()
+        text = "# Hello Tractor\n\n## Kisumu\nAkinyi supports booking agents."
+
+        with (
+            patch("app.services.knowledge_service.get_database", return_value={"KnowledgeDocuments": collection}),
+            patch("app.services.knowledge_service.resolve_openai_key_for_org", return_value="test-key"),
+            patch("app.services.knowledge_service.update_document") as update_document,
+            patch("rag_system.ingest_pipeline.ingest_text", side_effect=ImportError("Chroma unavailable")),
+        ):
+            knowledge_service.ingest_trusted_text("document-1", "org-1", "hello.md", text)
+
+        self.assertEqual(collection.update_one.call_args.args[1], {"$set": {"source_text": text}})
+        self.assertEqual(update_document.call_args.kwargs["status"], "ready")
+        self.assertEqual(update_document.call_args.kwargs["embedding_model"], "mongo-text-fallback")
 
     def test_web_turn_includes_scoped_knowledge(self) -> None:
         config = {
@@ -820,6 +880,47 @@ class HelloTractorMvpTests(unittest.TestCase):
         self.assertEqual(chunks, [(b"\x00\x00", 48000), (b"\x01\x00", 48000)])
         self.assertEqual(post.call_args.args[0], "https://tts.test/generate")
         self.assertEqual(post.call_args.kwargs["json"]["response_format"], "pcm")
+
+    def test_nanovllm_agent_falls_back_to_msingi_when_endpoint_is_missing(self) -> None:
+        response = unittest.mock.Mock()
+        response.iter_lines.return_value = [
+            json.dumps({"audio": base64.b64encode(b"\x00\x00").decode(), "sample_rate": 24000})
+        ]
+
+        with (
+            patch("app.routers.web_agent.settings.NANOVLLM_VOXCPM_URL", ""),
+            patch("app.routers.web_agent.settings.MSINGI_TTS_URL", "https://msingi.test"),
+            patch("app.routers.web_agent.requests.post", return_value=response) as post,
+        ):
+            chunks = list(
+                _iter_tts_pcm(
+                    {"tts_model": {"name": "NanoVLLMVoxCPM", "speaker": "default"}},
+                    "Habari",
+                )
+            )
+
+        self.assertEqual(chunks, [(b"\x00\x00", 24000)])
+        self.assertEqual(post.call_args.args[0], "https://msingi.test/tts/stream")
+
+    def test_warmup_keeps_the_realtime_private_model_pipeline_awake(self) -> None:
+        background_tasks = BackgroundTasks()
+
+        with (
+            patch("app.routers.web_agent.settings.MSINGI_STT_URL", "https://asr.test"),
+            patch("app.routers.web_agent.settings.MSINGI_TTS_URL", "https://tts.test"),
+            patch("app.routers.web_agent.settings.NANOVLLM_VOXCPM_URL", "https://nano.test"),
+            patch(
+                "app.routers.web_agent.settings.REALTIME_WSS_URL",
+                "wss://realtime.test/v1/realtime?model=local",
+            ),
+        ):
+            result = warmup(background_tasks)
+
+        self.assertEqual(result, {"status": "warming"})
+        self.assertEqual(
+            [task.args[0] for task in background_tasks.tasks],
+            ["https://asr.test", "https://tts.test", "https://nano.test", "https://realtime.test"],
+        )
 
     def test_turn_carries_a_date_anchor_for_relative_dates(self) -> None:
         # Callers say "Friday"; tools require YYYY-MM-DD and reject past dates.

@@ -861,6 +861,8 @@ class HelloTractorMvpTests(unittest.TestCase):
         self.assertEqual(ingest.call_args.args[:2], ("document-1", "org-1"))
         self.assertIn("source_sha256", documents.update_one.call_args.args[1]["$set"])
         self.assertTrue(agents.update_one.called)
+        seeded_config = agents.update_one.call_args.args[1]["$set"]["agent_config"]
+        self.assertEqual(seeded_config["tts_model"]["speaker"], "male")
 
     def test_nanovllm_pcm_is_forwarded_chunk_by_chunk(self) -> None:
         response = unittest.mock.Mock()

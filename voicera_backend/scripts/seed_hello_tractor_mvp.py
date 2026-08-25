@@ -500,12 +500,12 @@ def main() -> None:
             {"$set": {"source_sha256": knowledge_hash, "source_text": knowledge}},
         )
     tts_model = (
-        {"name": "NanoVLLMVoxCPM", "model": "openbmb/VoxCPM2"}
+        {"name": "NanoVLLMVoxCPM", "model": "openbmb/VoxCPM2", "speaker": "male"}
         if args.tts_provider == "nanovllm"
         else {
             "name": "Msingi",
             "model": "sauti-tts-swahili-voxcpm",
-            "speaker": "default",
+            "speaker": "male",
         }
     )
     db["AgentConfig"].update_one(

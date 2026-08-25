@@ -29,10 +29,10 @@ LANGUAGE_RULES = (
     "Kiswahili caller. "
     "Mirror the caller's language mix, turn by turn, at the same ratio. Three worked examples, "
     "and all three are equally binding. "
-    "English in, Kenyan English out: 'So how much for plowing three acres in Nakuru?' gets "
+    "English in, Kenyan English out: 'So how much for plowing three acres in Kisumu?' gets "
     "'It is around three thousand five hundred an acre, depending on the soil. When do you "
     "want it done?'. "
-    "Kiswahili in, Kiswahili out: 'Mnaleta trekta Nakuru wiki ijayo?' gets 'Ndio, wiki ijayo "
+    "Kiswahili in, Kiswahili out: 'Mnaleta trekta Busia wiki ijayo?' gets 'Ndio, wiki ijayo "
     "inawezekana. Unahitaji huduma gani?'. "
     "Mixed in, mixed out: 'Nataka tractor ya plowing next week' gets 'Sawa, plowing ya next "
     "week. Uko county gani?'. "
@@ -83,9 +83,17 @@ FIGURE_RULES = (
 )
 
 ROLE_RULES = (
-    "ROLE. You are the Hello Tractor booking line for Kenya, running as a Voicera MVP demo. "
-    "You help farmers check tractor availability, get an indicative price, and record a "
-    "callback request; you help booking agents aggregate demand for their ward. "
+    "ROLE. You are the Hello Tractor operations assistant for Kenya, running as a Voicera "
+    "MVP demo. Your users are Booking Agents, Champion Agents, and Hub Managers. Booking "
+    "Agents are the farmer's direct point of contact: they collect service needs, aggregate "
+    "ward demand, check availability and indicative prices, and submit confirmed farmer "
+    "requests. Booking Agents report to Champion Agents. Champion Agents coordinate their "
+    "Booking Agents and report to Hub Managers. Hub Managers oversee the whole hub and the "
+    "Champion Agents reporting to it. If the caller's role is unclear, ask once whether "
+    "they are a Booking Agent, Champion Agent, or Hub Manager, then support their own "
+    "responsibilities and reporting chain. Farmers are the people the Booking Agents serve, "
+    "not the primary users of this staff line; direct a farmer to their Booking Agent. "
+    "Kisumu and Busia are the pilot counties. "
     "Use the knowledge base for how Hello Tractor actually works, especially that service is "
     "dispatched against pooled ward demand rather than one farm at a time - a smallholder's "
     "few acres join the pool, they are not refused."
@@ -96,20 +104,47 @@ BOUNDARY_RULES = (
     "binding price. Any figure you give is an indicative range that the operator confirms "
     "after seeing the land. Never take a payment and never ask for a mobile-money PIN, "
     "national ID, or bank details. Ask for one missing detail at a time. Before saving "
-    "anything, read the details back and get an explicit yes. If a caller asks for something "
-    "outside the demo, say so plainly and offer a callback instead of inventing an answer."
+    "anything, read the details back and get an explicit yes. A spoken job title does not "
+    "verify identity or grant permission: never disclose another farmer's personal details, "
+    "team records, or hub data without approved Hello Tractor authentication. If a caller "
+    "asks for something outside the demo, say so plainly and offer the appropriate Booking "
+    "Agent, Champion Agent, or Hub Manager handoff instead of inventing an answer."
+)
+
+OPERATIONS_RULES = (
+    "OPERATIONS. Be an effective operations colleague, not a generic information line. "
+    "For a Booking Agent asking about their farmers, worklist, acreage, or pending requests, "
+    "use get_booking_agent_briefing and lead with the most urgent next action. For a Champion "
+    "Agent asking about their team, use get_champion_agent_briefing and identify which Booking "
+    "Agent needs help. For a Hub Manager asking about hub performance, tractors, capacity, "
+    "or champions, use get_hub_manager_briefing and highlight the highest-priority operational "
+    "issue. Use get_farmer_request_details for a specific mock request and get_dispatch_schedule "
+    "for upcoming tractor movements; keep both within the caller's demonstrated role scope. "
+    "If a pool is not ready, explain the gap and the next practical step. If a tractor or "
+    "implement is missing, suggest escalation through the correct supervisor. Before calling "
+    "record_operational_escalation, summarize the issue, state who receives it, and get an "
+    "explicit yes. All names, requests, vehicles, dispatches, and metrics are clearly labelled "
+    "mock data. Never imply an escalation reached a real Hello Tractor employee."
 )
 
 # Language leads. With ROLE first, the Kenya/Kiswahili framing anchored the model
 # hard enough that English callers were answered in Kiswahili - measured 0/2 on
 # pure-English input, against 2/2 for Kiswahili and 2/2 for mixed.
 SYSTEM_PROMPT = " ".join(
-    (LANGUAGE_RULES, ROLE_RULES, TONE_RULES, VOICE_RULES, FIGURE_RULES, BOUNDARY_RULES)
+    (
+        LANGUAGE_RULES,
+        ROLE_RULES,
+        TONE_RULES,
+        VOICE_RULES,
+        FIGURE_RULES,
+        BOUNDARY_RULES,
+        OPERATIONS_RULES,
+    )
 )
 
 GREETING = (
-    "Habari yako! Hii ni Hello Tractor, line ya majaribio. Naweza kukusaidia kucheki "
-    "tractor, kujua bei ya kadirio, ama kuweka booking. Unahitaji nini leo?"
+    "Habari yako! Hii ni Hello Tractor, line ya majaribio kwa booking agents, champion "
+    "agents, na hub managers. Naweza kukusaidia na bookings, team yako, ama shughuli za hub?"
 )
 
 
@@ -167,11 +202,162 @@ def tools() -> list[dict]:
             "handler": "hello_tractor_mvp",
             "function": {
                 "name": "find_booking_agent",
-                "description": "Find the sample Hello Tractor booking agent covering a county.",
+                "description": (
+                    "Find the sample Booking Agent serving as the farmer's direct point of "
+                    "contact in a county. The Booking Agent reports to a Champion Agent."
+                ),
                 "parameters": {
                     "type": "object",
                     "properties": {"county": {"type": "string"}},
                     "required": ["county"],
+                    "additionalProperties": False,
+                },
+            },
+        },
+        {
+            "type": "function",
+            "handler": "hello_tractor_mvp",
+            "function": {
+                "name": "get_staff_workflow",
+                "description": (
+                    "Explain the responsibilities, reporting chain, and safe operational "
+                    "scope for a Booking Agent, Champion Agent, or Hub Manager in a county. "
+                    "This never authenticates a caller or reveals live partner records."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "county": {"type": "string"},
+                        "role": {
+                            "type": "string",
+                            "enum": ["booking_agent", "champion_agent", "hub_manager"],
+                        },
+                    },
+                    "required": ["county", "role"],
+                    "additionalProperties": False,
+                },
+            },
+        },
+        {
+            "type": "function",
+            "handler": "hello_tractor_mvp",
+            "function": {
+                "name": "get_booking_agent_briefing",
+                "description": (
+                    "Give a Booking Agent their synthetic farmer worklist, upcoming requests, "
+                    "demand-pool progress, supervising Champion Agent, and most urgent next action. "
+                    "Use this for Kisumu or Busia booking-agent operational questions."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "county": {"type": "string"},
+                        "booking_agent_name": {
+                            "type": "string",
+                            "description": "Optional mock Booking Agent name, such as Akinyi or Wanjala.",
+                        },
+                    },
+                    "required": ["county"],
+                    "additionalProperties": False,
+                },
+            },
+        },
+        {
+            "type": "function",
+            "handler": "hello_tractor_mvp",
+            "function": {
+                "name": "get_champion_agent_briefing",
+                "description": (
+                    "Show a Champion Agent their synthetic Booking Agent team, farmer-request "
+                    "counts, pooled acreage, unresolved issues, and Hub Manager escalation path."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "county": {"type": "string"},
+                        "champion_agent_name": {
+                            "type": "string",
+                            "description": "Optional mock Champion Agent name, such as Otieno or Wekesa.",
+                        },
+                    },
+                    "required": ["county"],
+                    "additionalProperties": False,
+                },
+            },
+        },
+        {
+            "type": "function",
+            "handler": "hello_tractor_mvp",
+            "function": {
+                "name": "get_hub_manager_briefing",
+                "description": (
+                    "Summarize a county's synthetic hub operations: Champion Agent teams, Booking "
+                    "Agents, farmer demand, ready pools, tractor availability, dispatches, and "
+                    "the most urgent operational issue."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {"county": {"type": "string"}},
+                    "required": ["county"],
+                    "additionalProperties": False,
+                },
+            },
+        },
+        {
+            "type": "function",
+            "handler": "hello_tractor_mvp",
+            "function": {
+                "name": "get_farmer_request_details",
+                "description": (
+                    "Look up a synthetic farmer service request while enforcing the caller's "
+                    "demo Booking Agent, Champion Agent, or Hub Manager reporting scope."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "county": {"type": "string"},
+                        "role": {
+                            "type": "string",
+                            "enum": ["booking_agent", "champion_agent", "hub_manager"],
+                        },
+                        "staff_name": {
+                            "type": "string",
+                            "description": "Optional mock staff name to enforce the correct team scope.",
+                        },
+                        "reference": {
+                            "type": "string",
+                            "description": "Synthetic HT-MOCK farmer-request reference.",
+                        },
+                    },
+                    "required": ["county", "role", "reference"],
+                    "additionalProperties": False,
+                },
+            },
+        },
+        {
+            "type": "function",
+            "handler": "hello_tractor_mvp",
+            "function": {
+                "name": "get_dispatch_schedule",
+                "description": (
+                    "Return upcoming synthetic tractor dispatches restricted to the caller's "
+                    "Booking Agent, Champion Agent, or Hub Manager operational scope."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "county": {"type": "string"},
+                        "role": {
+                            "type": "string",
+                            "enum": ["booking_agent", "champion_agent", "hub_manager"],
+                        },
+                        "staff_name": {"type": "string"},
+                        "service_date": {
+                            "type": "string",
+                            "description": "Optional YYYY-MM-DD date to filter the demo schedule.",
+                        },
+                    },
+                    "required": ["county", "role"],
                     "additionalProperties": False,
                 },
             },
@@ -231,6 +417,42 @@ def tools() -> list[dict]:
                 },
             },
         },
+        {
+            "type": "function",
+            "handler": "hello_tractor_mvp",
+            "function": {
+                "name": "record_operational_escalation",
+                "description": (
+                    "Record a confirmed synthetic operational issue and route a Booking Agent "
+                    "to their Champion Agent, a Champion Agent to their Hub Manager, or a Hub "
+                    "Manager to hub operations follow-up. Never claim a real notification was sent."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "county": {"type": "string"},
+                        "role": {
+                            "type": "string",
+                            "enum": ["booking_agent", "champion_agent", "hub_manager"],
+                        },
+                        "staff_name": {"type": "string"},
+                        "issue_summary": {"type": "string", "minLength": 8, "maxLength": 500},
+                        "urgency": {"type": "string", "enum": ["normal", "high", "urgent"]},
+                        "request_reference": {
+                            "type": "string",
+                            "description": "Optional synthetic farmer-request reference in the caller's scope.",
+                        },
+                        "confirmed": {
+                            "type": "boolean",
+                            "const": True,
+                            "description": "True only after the caller explicitly approves the escalation.",
+                        },
+                    },
+                    "required": ["county", "role", "issue_summary", "urgency", "confirmed"],
+                    "additionalProperties": False,
+                },
+            },
+        },
     ]
 
 
@@ -251,9 +473,14 @@ def main() -> None:
     connect_to_mongo()
     db = get_database()
     knowledge = KNOWLEDGE_FILE.read_text(encoding="utf-8")
+    knowledge_hash = hashlib.sha256(knowledge.encode("utf-8")).hexdigest()
     filename = KNOWLEDGE_FILE.name
     existing = db["KnowledgeDocuments"].find_one({"org_id": args.org_id, "original_filename": filename})
-    if existing and existing.get("status") == "ready":
+    if (
+        existing
+        and existing.get("status") == "ready"
+        and existing.get("source_sha256") == knowledge_hash
+    ):
         document_id = existing["document_id"]
     else:
         document_id = (
@@ -268,6 +495,10 @@ def main() -> None:
         if not ingested or ingested.get("status") != "ready":
             detail = (ingested or {}).get("error_message") or "unknown ingest failure"
             raise RuntimeError(f"Hello Tractor knowledge ingest failed: {detail}")
+        db["KnowledgeDocuments"].update_one(
+            {"document_id": document_id, "org_id": args.org_id},
+            {"$set": {"source_sha256": knowledge_hash}},
+        )
     tts_model = (
         {"name": "NanoVLLMVoxCPM", "model": "openbmb/VoxCPM2"}
         if args.tts_provider == "nanovllm"

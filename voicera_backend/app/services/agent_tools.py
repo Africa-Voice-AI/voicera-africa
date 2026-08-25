@@ -19,6 +19,8 @@ from urllib.parse import quote, urlparse
 
 import requests
 
+from app.services import hello_tractor_mock
+
 
 MAX_TOOL_RESPONSE_BYTES = 16_000
 ALLOWED_METHODS = {"GET", "POST"}
@@ -173,7 +175,47 @@ def execute_tool(config: Dict[str, Any], tool_name: str, arguments: Dict[str, An
 
 # Counties the demo pretends to cover. A caller outside these is not an error:
 # Hello Tractor grows county by county, so the honest answer is "not yet here".
-DEMO_COUNTIES = {"Nakuru", "Uasin Gishu", "Narok", "Kiambu", "Machakos"}
+DEMO_COUNTIES = {"Busia", "Kisumu", "Nakuru", "Uasin Gishu", "Narok", "Kiambu", "Machakos"}
+
+DEMO_STAFF_ROLES = {
+    "booking_agent": {
+        "role": "Booking Agent",
+        "reports_to": "Champion Agent",
+        "direct_reports": [],
+        "primary_contact_for": "Farmers seeking mechanisation services",
+        "responsibilities": [
+            "Act as the farmer's direct Hello Tractor point of contact.",
+            "Collect farmer service needs and aggregate demand in the ward.",
+            "Check indicative availability, pricing, and request status.",
+            "Record a farmer service request after explicit confirmation.",
+            "Escalate unresolved operational issues to the Champion Agent.",
+        ],
+    },
+    "champion_agent": {
+        "role": "Champion Agent",
+        "reports_to": "Hub Manager",
+        "direct_reports": ["Booking Agents"],
+        "primary_contact_for": "Booking Agents assigned to the champion",
+        "responsibilities": [
+            "Coordinate and support the Booking Agents assigned to the champion.",
+            "Follow up on booking-agent requests and unresolved farmer issues.",
+            "Monitor demand aggregation and booking progress across the team.",
+            "Escalate hub-level operational issues to the Hub Manager.",
+        ],
+    },
+    "hub_manager": {
+        "role": "Hub Manager",
+        "reports_to": None,
+        "direct_reports": ["Champion Agents"],
+        "primary_contact_for": "Champion Agents and overall hub operations",
+        "responsibilities": [
+            "Manage the hub and oversee the Champion Agents reporting to it.",
+            "Review booking-agent activity through the champion reporting chain.",
+            "Coordinate hub-level demand, service availability, and escalations.",
+            "Resolve operational issues escalated by Champion Agents.",
+        ],
+    },
+}
 
 # Hello Tractor dispatches against pooled ward demand rather than single farms:
 # roughly 25 hectares within a 5 km radius before a tractor is scheduled. Kenyan
@@ -373,22 +415,199 @@ def _find_booking_agent(arguments: Dict[str, Any]) -> Dict[str, Any]:
             "covered_counties": sorted(DEMO_COUNTIES),
             "message": DEMO_DISCLAIMER,
         }
-    names = ("Wanjiru", "Kiprop", "Otieno", "Mutiso", "Naserian")
-    name = names[int(_stable_fraction(county, "agent") * len(names))]
+    pilot_agent = hello_tractor_mock.booking_agent_briefing(county)
+    if pilot_agent.get("found"):
+        agent_name = pilot_agent["booking_agent"]
+        champion_agent = pilot_agent["champion_agent"]
+        cluster = pilot_agent["cluster"]
+    else:
+        names = ("Wanjiru", "Kiprop", "Otieno", "Mutiso", "Naserian")
+        name = names[int(_stable_fraction(county, "agent") * len(names))]
+        agent_name = f"{name} (demo booking agent)"
+        champion_agent = "Champion Agent (demo)"
+        cluster = f"{county} Demo Cluster"
     return {
         "ok": True,
         "demo": True,
         "found": True,
         "county": county,
-        "agent_name": f"{name} (demo booking agent)",
+        "agent_name": agent_name,
         # Deliberately an unassigned placeholder so nobody calls a stranger.
         "agent_phone": "+254 700 000 000",
         "role": (
-            "Aggregates farmer demand in the ward and books through the Hello Tractor app; "
-            "earns 5 to 10 percent commission paid by the farmer."
+            "Is the farmer's direct point of contact, aggregates ward demand, books through "
+            "the Hello Tractor app, and reports to a Champion Agent."
+        ),
+        "champion_agent": champion_agent,
+        "cluster": cluster,
+        "message": DEMO_DISCLAIMER,
+    }
+
+
+def _get_staff_workflow(arguments: Dict[str, Any]) -> Dict[str, Any]:
+    county = _required_county(arguments)
+    role_key = str(arguments.get("role") or "").strip().lower()
+    role = DEMO_STAFF_ROLES.get(role_key)
+    if role is None:
+        raise AgentToolError("role must be booking_agent, champion_agent, or hub_manager")
+    if county not in DEMO_COUNTIES:
+        return {
+            "ok": True,
+            "demo": True,
+            "supported": False,
+            "role": role["role"],
+            "county": county,
+            "reason": "county_not_covered_in_demo",
+            "covered_counties": sorted(DEMO_COUNTIES),
+            "message": DEMO_DISCLAIMER,
+        }
+    return {
+        "ok": True,
+        "demo": True,
+        "supported": True,
+        "county": county,
+        "role": role["role"],
+        "reports_to": role["reports_to"],
+        "direct_reports": role["direct_reports"],
+        "primary_contact_for": role["primary_contact_for"],
+        "responsibilities": role["responsibilities"],
+        "access_note": (
+            "Role descriptions are not identity verification. Live farmer, team, and hub "
+            "records require an authenticated Hello Tractor identity and approved access."
         ),
         "message": DEMO_DISCLAIMER,
     }
+
+
+def _required_staff_role(arguments: Dict[str, Any]) -> str:
+    role = str(arguments.get("role") or "").strip().lower()
+    if role not in DEMO_STAFF_ROLES:
+        raise AgentToolError("role must be booking_agent, champion_agent, or hub_manager")
+    return role
+
+
+def _mock_operational_result(county: str, result: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "ok": True,
+        "demo": True,
+        "county": county,
+        **result,
+        "message": DEMO_DISCLAIMER,
+    }
+
+
+def _get_booking_agent_briefing(arguments: Dict[str, Any]) -> Dict[str, Any]:
+    county = _required_county(arguments)
+    booking_agent_name = str(arguments.get("booking_agent_name") or "").strip()
+    return _mock_operational_result(
+        county,
+        hello_tractor_mock.booking_agent_briefing(county, booking_agent_name),
+    )
+
+
+def _get_champion_agent_briefing(arguments: Dict[str, Any]) -> Dict[str, Any]:
+    county = _required_county(arguments)
+    champion_agent_name = str(arguments.get("champion_agent_name") or "").strip()
+    return _mock_operational_result(
+        county,
+        hello_tractor_mock.champion_agent_briefing(county, champion_agent_name),
+    )
+
+
+def _get_hub_manager_briefing(arguments: Dict[str, Any]) -> Dict[str, Any]:
+    county = _required_county(arguments)
+    return _mock_operational_result(county, hello_tractor_mock.hub_manager_briefing(county))
+
+
+def _get_farmer_request_details(arguments: Dict[str, Any]) -> Dict[str, Any]:
+    county = _required_county(arguments)
+    role = _required_staff_role(arguments)
+    reference = str(arguments.get("reference") or "").strip()
+    staff_name = str(arguments.get("staff_name") or "").strip()
+    try:
+        result = hello_tractor_mock.farmer_request_details(county, role, reference, staff_name)
+    except hello_tractor_mock.MockOperationError as exc:
+        raise AgentToolError(str(exc)) from exc
+    return _mock_operational_result(county, result)
+
+
+def _get_dispatch_schedule(arguments: Dict[str, Any]) -> Dict[str, Any]:
+    county = _required_county(arguments)
+    role = _required_staff_role(arguments)
+    staff_name = str(arguments.get("staff_name") or "").strip()
+    service_date = str(arguments.get("service_date") or "").strip()
+    try:
+        result = hello_tractor_mock.dispatch_schedule(county, role, staff_name, service_date)
+    except hello_tractor_mock.MockOperationError as exc:
+        raise AgentToolError(str(exc)) from exc
+    return _mock_operational_result(county, result)
+
+
+def _record_operational_escalation(
+    config: Dict[str, Any], arguments: Dict[str, Any]
+) -> Dict[str, Any]:
+    from datetime import datetime, timezone
+    from uuid import uuid4
+
+    from app.database import get_database
+
+    if arguments.get("confirmed") is not True:
+        raise AgentToolError("The caller must confirm the issue before recording an escalation")
+    county = _required_county(arguments)
+    role = _required_staff_role(arguments)
+    staff_name = str(arguments.get("staff_name") or "").strip()
+    issue_summary = str(arguments.get("issue_summary") or "").strip()
+    if len(issue_summary) < 8 or len(issue_summary) > 500:
+        raise AgentToolError("issue_summary must contain between 8 and 500 characters")
+    urgency = str(arguments.get("urgency") or "normal").strip().lower()
+    if urgency not in {"normal", "high", "urgent"}:
+        raise AgentToolError("urgency must be normal, high, or urgent")
+    try:
+        recipient = hello_tractor_mock.escalation_recipient(county, role, staff_name)
+    except hello_tractor_mock.MockOperationError as exc:
+        raise AgentToolError(str(exc)) from exc
+    if not recipient.get("found"):
+        return _mock_operational_result(county, recipient)
+
+    request_reference = str(arguments.get("request_reference") or "").strip().upper()
+    if request_reference:
+        related_request = hello_tractor_mock.farmer_request_details(
+            county, role, request_reference, staff_name
+        )
+        if not related_request.get("found"):
+            raise AgentToolError("request_reference is outside the caller's demo operational scope")
+
+    reference = f"HT-ESC-DEMO-{uuid4().hex[:8].upper()}"
+    record = {
+        "reference": reference,
+        "org_id": config.get("org_id"),
+        "agent_type": config.get("agent_type"),
+        "county": county,
+        "caller_role": role,
+        "caller_name": recipient["actor"],
+        "assigned_to": recipient["assigned_to"],
+        "assigned_role": recipient["assigned_role"],
+        "issue_summary": issue_summary,
+        "urgency": urgency,
+        "request_reference": request_reference or None,
+        "status": "demo_escalation_recorded",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    get_database()["HelloTractorMvpEscalations"].insert_one(record)
+    return _mock_operational_result(
+        county,
+        {
+            "found": True,
+            "reference": reference,
+            "caller_role": role,
+            "caller_name": recipient["actor"],
+            "assigned_to": recipient["assigned_to"],
+            "assigned_role": recipient["assigned_role"],
+            "urgency": urgency,
+            "request_reference": request_reference or None,
+            "status": "demo_escalation_recorded",
+        },
+    )
 
 
 def _check_request_status(arguments: Dict[str, Any]) -> Dict[str, Any]:
@@ -478,8 +697,22 @@ def _execute_hello_tractor_mvp(
         return _get_service_price_estimate(arguments)
     if tool_name == "find_booking_agent":
         return _find_booking_agent(arguments)
+    if tool_name == "get_staff_workflow":
+        return _get_staff_workflow(arguments)
+    if tool_name == "get_booking_agent_briefing":
+        return _get_booking_agent_briefing(arguments)
+    if tool_name == "get_champion_agent_briefing":
+        return _get_champion_agent_briefing(arguments)
+    if tool_name == "get_hub_manager_briefing":
+        return _get_hub_manager_briefing(arguments)
+    if tool_name == "get_farmer_request_details":
+        return _get_farmer_request_details(arguments)
+    if tool_name == "get_dispatch_schedule":
+        return _get_dispatch_schedule(arguments)
     if tool_name == "check_request_status":
         return _check_request_status(arguments)
     if tool_name == "create_tractor_service_request":
         return _create_tractor_service_request(config, arguments)
+    if tool_name == "record_operational_escalation":
+        return _record_operational_escalation(config, arguments)
     raise AgentToolError(f"Unknown Hello Tractor MVP tool '{tool_name}'")

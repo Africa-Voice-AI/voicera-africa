@@ -769,21 +769,21 @@ export default function AgentDetailPage() {
 
     const date = new Date(utcDate)
 
-    return date.toLocaleString("en-IN", {
+    return date.toLocaleString("en-KE", {
       day: "2-digit",
       month: "short",
       year: "numeric",
       hour: "2-digit",
       minute: "2-digit",
       hour12: true,
-      timeZone: "Asia/Kolkata",
+      timeZone: "Africa/Nairobi",
     })
   }
 
 
   if (isLoading) {
     return (
-      <div className="flex flex-col h-screen bg-slate-50/50">
+      <div className="flex h-full min-h-0 min-w-0 flex-col bg-slate-50/50">
         <div className="flex-1 flex items-center justify-center">
           <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
         </div>
@@ -796,28 +796,28 @@ export default function AgentDetailPage() {
   }
 
   return (
-    <div className="flex flex-col h-screen bg-slate-50/50">
+    <div className="flex h-full min-h-0 min-w-0 flex-col bg-slate-50/50">
       {/* Header */}
-      <header className="flex h-14 items-center gap-4 border-b border-slate-200 bg-white px-5 lg:px-8 sticky top-0 z-10">
-        <nav className="flex items-center gap-1.5 text-sm">
-          <Link href="/assistants" className="text-slate-500 hover:text-slate-900">
+      <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-4 overflow-hidden border-b border-slate-200 bg-white px-4 sm:px-5 lg:px-8">
+        <nav className="flex min-w-0 items-center gap-1.5 text-sm">
+          <Link href="/assistants" className="hidden text-slate-500 hover:text-slate-900 sm:inline">
             Dashboard
           </Link>
-          <ChevronRight className="h-4 w-4 text-slate-400" />
+          <ChevronRight className="hidden h-4 w-4 shrink-0 text-slate-400 sm:block" />
           <Link href="/assistants" className="text-slate-500 hover:text-slate-900">
             Assistants
           </Link>
-          <ChevronRight className="h-4 w-4 text-slate-400" />
-          <span className="text-slate-900 font-medium">{agentName || agentId.slice(0, 8)}</span>
+          <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+          <span className="truncate font-medium text-slate-900">{agentName || agentId.slice(0, 8)}</span>
         </nav>
 
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 overflow-auto p-6 lg:p-8">
+      <main className="min-h-0 flex-1 overflow-auto p-4 sm:p-6 lg:p-8">
         {/* Agent Header */}
         <div className="mb-6">
-          <div className="flex items-start justify-between mb-2">
+          <div className="mb-2 flex flex-col items-start gap-3 sm:flex-row sm:justify-between">
             <div className="flex items-center gap-3">
               <h1 className="text-2xl font-semibold text-slate-900">
                 {agentName ? agentName : (agentId ? agentId.slice(0, 8) : "Unnamed Agent")}
@@ -827,7 +827,7 @@ export default function AgentDetailPage() {
               <Button
                 onClick={handleSaveClick}
                 disabled={isSaving}
-                className="h-11 px-6 bg-slate-900 hover:bg-slate-800 text-white"
+                className="h-11 w-full bg-slate-900 px-6 text-white hover:bg-slate-800 sm:w-auto"
               >
                 {isSaving ? (
                   <>
@@ -1058,7 +1058,7 @@ export default function AgentDetailPage() {
               {voiceSettingsOpen && (
                 <div
                   id="voiceSettings-content"
-                  className="px-8 py-6 space-y-7 border-t border-slate-100 grid gap-8"
+                  className="grid gap-6 space-y-7 border-t border-slate-100 px-4 py-5 sm:gap-8 sm:px-8 sm:py-6"
                 >
                   {/* Language */}
                   <div className="grid gap-2">
@@ -1081,7 +1081,7 @@ export default function AgentDetailPage() {
                             </div>
                           </Button>
                         </PopoverTrigger>
-                        <PopoverContent className="w-[400px] p-0" align="start">
+                        <PopoverContent className="w-[min(400px,calc(100vw-2rem))] p-0" align="start">
                           <Command>
                             <CommandInput placeholder="Search languages..." />
                             <CommandList>
@@ -1380,7 +1380,7 @@ export default function AgentDetailPage() {
                                           </SelectValue>
                                         </SelectTrigger>
 
-                                        <SelectContent className="rounded-lg max-h-[300px] w-[600px]">
+                                        <SelectContent className="max-h-[300px] w-[min(600px,calc(100vw-2rem))] rounded-lg">
                                           {availableTTSDescriptions.map((description) => (
                                             <SelectItem
                                               key={description}
@@ -1559,14 +1559,14 @@ export default function AgentDetailPage() {
 
       {/* Success Notification */}
       {showSuccess && (
-        <div className="fixed top-20 right-6 z-50 bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-lg shadow-lg">
+        <div className="fixed inset-x-4 top-20 z-50 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-emerald-800 shadow-lg sm:inset-x-auto sm:right-6">
           <p className="font-medium">Agent updated successfully</p>
         </div>
       )}
 
       {/* Error Notification */}
       {errorMessage && (
-        <div className="fixed top-20 right-6 z-50 bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-lg shadow-lg">
+        <div className="fixed inset-x-4 top-20 z-50 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-red-800 shadow-lg sm:inset-x-auto sm:right-6">
           <p className="font-medium">{errorMessage}</p>
         </div>
       )}

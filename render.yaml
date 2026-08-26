@@ -25,6 +25,8 @@ services:
   - type: web
     name: voicera-backend
     runtime: docker
+    branch: main
+    autoDeployTrigger: commit
     rootDir: voicera_backend
     dockerfilePath: ./Dockerfile
     plan: starter
@@ -65,6 +67,8 @@ services:
   - type: web
     name: voicera-frontend
     runtime: docker
+    branch: main
+    autoDeployTrigger: commit
     rootDir: voicera_frontend
     dockerfilePath: ./Dockerfile
     plan: starter
@@ -78,6 +82,8 @@ services:
   - type: web
     name: voicera-voice-server
     runtime: docker
+    branch: main
+    autoDeployTrigger: commit
     rootDir: voice_2_voice_server
     dockerfilePath: ./Dockerfile
     plan: starter

@@ -146,13 +146,13 @@ export default function KnowledgeBasePage() {
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="border-b border-slate-200 bg-white px-6 py-5 shrink-0">
+      <div className="shrink-0 border-b border-slate-200 bg-white px-4 py-4 sm:px-6 sm:py-5">
         <h1 className="text-2xl font-semibold text-slate-900 tracking-tight">
           Knowledge Base
         </h1>
       </div>
 
-      <div className="flex-1 overflow-auto px-6 py-6 space-y-6">
+      <div className="min-h-0 flex-1 space-y-5 overflow-auto px-4 py-4 sm:space-y-6 sm:px-6 sm:py-6">
         <Card className="max-w-2xl border-slate-200">
           <CardHeader>
             <CardTitle className="text-lg flex items-center gap-2">

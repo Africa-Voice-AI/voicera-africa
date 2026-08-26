@@ -223,9 +223,9 @@ export default function CampaignsPage() {
   if (view === "list") {
     return (
       <>
-        <div className="flex flex-col h-screen bg-slate-50/50">
+        <div className="flex h-full min-h-0 min-w-0 flex-col bg-slate-50/50">
           {/* Header */}
-          <header className="flex h-14 items-center gap-4 border-b border-slate-200 bg-white px-5 lg:px-8 sticky top-0 z-10">
+          <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-4 border-b border-slate-200 bg-white px-4 sm:px-5 lg:px-8">
             <nav className="flex items-center gap-1.5 text-sm">
               <span className="text-slate-500">Dashboard</span>
               <ChevronRight className="h-4 w-4 text-slate-400" />
@@ -234,22 +234,22 @@ export default function CampaignsPage() {
           </header>
 
           {/* Main Content */}
-          <main className="flex-1 overflow-auto p-6 lg:p-8">
+          <main className="min-h-0 flex-1 overflow-auto p-4 sm:p-6 lg:p-8">
             {/* Greeting Section */}
-            <div className="flex items-start justify-between mb-8">
+            <div className="mb-6 flex flex-col gap-4 sm:mb-8 sm:flex-row sm:items-start sm:justify-between">
               <div>
-                <h1 className="text-3xl font-semibold text-slate-900 mb-1">Hi {user?.name}</h1>
+                <h1 className="mb-1 text-2xl font-semibold text-slate-900 sm:text-3xl">Hi {user?.name}</h1>
                 <p className="text-slate-500">Manage your campaigns here.</p>
               </div>
-              <div className="flex items-center gap-3">
-                <div className="relative">
+              <div className="flex w-full items-center gap-3 sm:w-auto">
+                <div className="relative w-full sm:w-auto">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
                   <Input
                     type="text"
                     placeholder="Search Campaign"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="h-10 pl-9 pr-4 w-64 rounded-lg border-slate-200 bg-white focus:border-slate-400 focus:ring-1 focus:ring-slate-200"
+                    className="h-11 w-full rounded-lg border-slate-200 bg-white pl-9 pr-4 focus:border-slate-400 focus:ring-1 focus:ring-slate-200 sm:h-10 sm:w-64"
                   />
                 </div>
               </div>
@@ -418,9 +418,9 @@ export default function CampaignsPage() {
 
   // Render create view
   return (
-    <div className="flex flex-col h-screen bg-slate-50/50">
+    <div className="flex h-full min-h-0 min-w-0 flex-col bg-slate-50/50">
       {/* Header */}
-      <header className="flex h-14 items-center justify-between border-b border-slate-200 bg-white px-6 sticky top-0 z-10">
+      <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4 sm:px-6">
         <div className="flex items-center gap-4">
           <Button
             variant="ghost"
@@ -437,10 +437,10 @@ export default function CampaignsPage() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 overflow-auto p-8">
+      <main className="min-h-0 flex-1 overflow-auto p-4 sm:p-6 lg:p-8">
         <div className="max-w-4xl">
-          <div className="bg-white rounded-xl border border-slate-200 p-8">
-            <div className="grid grid-cols-2 gap-6 items-stretch">
+          <div className="rounded-xl border border-slate-200 bg-white p-5 sm:p-8">
+            <div className="grid grid-cols-1 items-stretch gap-6 sm:grid-cols-2">
               {/* Campaign Name */}
               <div className="flex flex-col space-y-3">
                 <label className="text-base font-bold text-slate-900">Campaign Name *</label>

@@ -7,6 +7,18 @@ This MVP is intentionally split into two modes:
 - **Partner mode:** the guarded REST tools in `PARTNER_TOOLS.md` call confirmed
   Hello Tractor endpoints after the partner provides their API contract.
 
+The voice agent is for Hello Tractor's operational staff, not a farmer-facing
+self-service line:
+
+1. **Booking Agents** work directly with farmers and help them book services.
+2. **Champion Agents** supervise and support Booking Agents.
+3. **Hub Managers** manage the hub and supervise Champion Agents.
+
+Booking Agents report to Champion Agents, and Champion Agents report to Hub
+Managers. Farmers remain the beneficiaries served through their Booking Agent.
+Kisumu and Busia are included in the demonstration coverage for the upcoming
+pilot.
+
 ## Seed the demo
 
 1. Add an OpenAI key for the target organization in **Integrations**. It is
@@ -14,22 +26,163 @@ This MVP is intentionally split into two modes:
 2. From `voicera_backend`, run:
 
    ```bash
-   python scripts/seed_hello_tractor_mvp.py --org-id YOUR_ORG_ID
+   python -m scripts.seed_hello_tractor_mvp --org-id YOUR_ORG_ID
    ```
 
    To select the accelerated VoxCPM service immediately:
 
    ```bash
-   python scripts/seed_hello_tractor_mvp.py --org-id YOUR_ORG_ID --tts-provider nanovllm
+   python -m scripts.seed_hello_tractor_mvp --org-id YOUR_ORG_ID --tts-provider nanovllm
    ```
 
 3. In the dashboard, open **Hello Tractor MVP** and use **Talk to Agent**.
 
-The seed creates a Swahili agent, ingests
-`examples/hello_tractor_mvp_knowledge.md`, enables RAG, and adds two tool
-calls: `check_tractor_availability` and `create_tractor_service_request`.
+The seed ingests the bundled `hello_tractor_mvp_knowledge.md`, enables RAG,
+refreshes the document when its contents change, and adds twelve simulated
+operational tools:
+
+| Tool | What the demo returns |
+| --- | --- |
+| `check_tractor_availability` | Coverage, nearest demo machine and operator distance, and the ward's pooled-demand progress |
+| `get_service_price_estimate` | An indicative KES-per-acre band, higher for virgin land, plus the booking-agent commission note |
+| `find_booking_agent` | The sample booking agent covering a county and what that role does |
+| `get_staff_workflow` | The Booking Agent, Champion Agent, or Hub Manager responsibilities and reporting chain for a covered county |
+| `get_booking_agent_briefing` | The Booking Agent's farmer worklist, demand pool, pending follow-ups, and supervising Champion Agent |
+| `get_champion_agent_briefing` | The Champion Agent's own Booking Agent team, pooled demand, open issues, and Hub Manager |
+| `get_hub_manager_briefing` | County hub demand, champion teams, tractor availability, maintenance, dispatches, and urgent issues |
+| `get_farmer_request_details` | A synthetic farmer request restricted to the caller's Booking Agent, Champion Agent, or Hub Manager scope |
+| `get_dispatch_schedule` | Role-scoped upcoming synthetic tractor dispatches, optionally filtered by service date |
+| `check_request_status` | Lookup of a previously saved `HT-DEMO-*` reference |
+| `create_tractor_service_request` | Saves the request and reports it as pooled against ward demand |
+| `record_operational_escalation` | Saves a confirmed issue and routes it through the Booking Agent → Champion Agent → Hub Manager hierarchy |
+
 Requests are stored in MongoDB collection `HelloTractorMvpRequests` with a
 `demo_request_received` status. They do not reach Hello Tractor.
+Escalations are stored in `HelloTractorMvpEscalations` with a
+`demo_escalation_recorded` status and do not notify real staff.
+
+Availability, pricing and agent lookups are derived from a hash of the inputs,
+so the same question gets the same answer on every retry — a demo that drifts
+between takes reads as broken during a partner call.
+
+## Why the demo behaves the way it does
+
+The simulation follows Hello Tractor's publicly described operating model
+rather than an Uber-style instant-dispatch fantasy, because the difference is
+what a partner will notice first:
+
+- Service is dispatched against **pooled ward demand** — roughly 25 hectares
+  (about 60 acres) within a 5 km radius — not one farm at a time. A caller with
+  four acres joins the pool rather than being refused. This is the single most
+  distinctive mechanic and the agent explains it.
+- **Booking Agents** are the direct farmer point of contact. They aggregate
+  demand and manage requests, then escalate operational issues to their
+  **Champion Agent**.
+- **Champion Agents** support their Booking Agents and report hub-wide issues
+  to their **Hub Manager**, who oversees the whole hub.
+- A spoken job title is not identity verification. Live farmer, team, and hub
+  records require authenticated Hello Tractor access and role-appropriate
+  authorization.
+- Farmers pay **on completion**, to the operator, through their booking agent,
+  or by mobile money. The agent never takes payment.
+- Prices are **indicative ranges** confirmed by the operator on site, anchored
+  on publicly reported Kenyan ploughing rates of roughly KES 2,500-4,500 per
+  acre with virgin land at the top of the band.
+- Hello Tractor has **no call centre** today, which is precisely the gap this
+  voice line demonstrates.
+
+Every figure in the knowledge base and the tool responses is illustrative and
+labelled as demo data.
+
+## Realistic mock pilot operations
+
+Both pilot counties have linked, deliberately fictional operating data:
+
+- **Kisumu Demo Hub:** Hub Manager Achieng; Champion Agents Otieno and Adhiambo;
+  Booking Agents Akinyi, Omondi, and Odhiambo; seven sample farmer requests;
+  three sample tractors; and role-scoped dispatches.
+- **Busia Demo Hub:** Hub Manager Nanjala; Champion Agents Wekesa and Naliaka;
+  Booking Agents Wanjala, Atieno, and Barasa; six sample farmer requests;
+  three sample tractors; and role-scoped dispatches.
+
+All people, teams, tractor identifiers, and operational figures are synthetic.
+Farmer phone numbers are masked, and a spoken role is never treated as real
+authentication. Booking Agents can inspect only their own mock requests,
+Champion Agents can inspect only their team's mock requests, and Hub Managers
+can inspect their own county hub.
+
+Try these example conversations:
+
+1. **Booking Agent:** "I'm Akinyi in Kisumu. Which farmers should I follow up
+   with, and is my demand pool ready for dispatch?"
+2. **Champion Agent:** "I'm Wekesa in Busia. How are my booking agents doing,
+   and which requests need attention?"
+3. **Hub Manager:** "Give me the Kisumu hub overview, tractor availability, and
+   our most urgent operational problem."
+4. **Dispatch:** "As Wanjala in Busia, do I have any tractors scheduled?"
+5. **Escalation:** "I'm Omondi in Kisumu. We need a planting tractor. Please
+   escalate this to my champion." Confirm only after the agent repeats the
+   issue and recipient.
+
+Preview the mock operating data directly from `voicera_backend`, without an
+OpenAI key, MongoDB connection, speech model, or Hello Tractor endpoint:
+
+```bash
+python -m scripts.preview_hello_tractor_mock --county Kisumu --role booking_agent --staff-name Akinyi
+python -m scripts.preview_hello_tractor_mock --county Busia --role champion_agent --staff-name Wekesa
+python -m scripts.preview_hello_tractor_mock --county Busia --role hub_manager
+python -m scripts.preview_hello_tractor_mock --county Kisumu --role booking_agent --staff-name Akinyi --request-reference HT-MOCK-KSM-001
+```
+
+## Code-switching
+
+Kenyan callers mix Kiswahili and English inside a single sentence, and
+`sauti-asr` transcribes the mix. The agent mirrors whatever the caller used,
+turn by turn, including tone and register:
+
+- Deep Kiswahili in, deep Kiswahili out.
+- `Nataka tractor ya plowing next week` gets `Sawa, plowing ya next week. Uko
+  county gani?`
+- Farming and technical words come back in the caller's own form: `plowing`
+  stays `plowing`, `kulima` stays `kulima`.
+- If the caller switches mid-call, the agent switches on the next reply, and
+  never comments on the language it is using.
+
+## Numbers
+
+The agent never writes digits. It spells every number as words in whichever
+language it is speaking that sentence — "three thousand five hundred" in
+English, "elfu tatu mia tano" in Kiswahili.
+
+That rule lives in the prompt rather than in a text normaliser, deliberately.
+The Nano-vLLM VoxCPM service passes `target_text` to the model verbatim with no
+normalisation, so a bare `3,500` is read differently from one turn to the next.
+The Swahili normaliser in `modal_speech_to_speech.py` cannot be reused, because
+it rewrites every number into Swahili words and would wreck an English or mixed
+reply. The model already knows which language it is speaking, so letting it
+spell the number is language-aware at no cost and works on both TTS paths.
+
+Tools still return full ranges, but the agent speaks one number with a hedge —
+"about three thousand five hundred an acre, depending on the soil" — and only
+gives the whole range if the caller asks. A range read out in full is accurate
+and useless on a phone call.
+
+## Code-switching, continued
+
+This lives entirely in the seed's system prompt, which is why the rules are
+written in English — `gpt-4o-mini` follows meta-instructions more reliably that
+way, while the Swahili sits in the examples. Nothing in the audio stack needed
+to change:
+
+- `agent_config.language` stays `Swahili` because that is the key the STT and
+  TTS language maps use.
+- VoxCPM receives `target_text` with no language code and renders it as written,
+  so a mixed-language reply is spoken as-is.
+- The accent comes from the pre-encoded reference clip on Modal
+  (`sauti-demo-assets/reference.wav`). English words therefore get Kenyan
+  phonology, which is what a Kenyan speaker actually does. If a code-switched
+  reply sounds wrong, replace the reference clip with a bilingual Kenyan
+  speaker rather than changing the pipeline.
 
 ## Low-latency speech
 
@@ -89,14 +242,59 @@ fallback until you have benchmarked the target GPU.
 
 In **Talk to Agent**, ask:
 
-1. `Mnaleta trekta Nakuru?`
-2. Give a future date and say `plau`.
-3. Ask to create a request, then provide name, phone, acreage, and confirm the
+1. Identify yourself as a Booking Agent working with farmers in Kisumu or Busia.
+2. Ask `Mnaleta trekta Kisumu?` or `Mnaleta trekta Busia?`, give a future date,
+   and say `plau`.
+3. Ask to create a farmer request, then provide name, phone, acreage, and confirm the
    repeated details.
 
 The agent must identify availability as demo-only, consult the sample knowledge
 base, ask for missing fields, request explicit confirmation, return an
 `HT-DEMO-*` reference, and save the record in `HelloTractorMvpRequests`.
+
+Repeat the demonstration as a Champion Agent and as a Hub Manager. The agent
+must explain the correct reporting chain, adapt its operational guidance to
+each role, cover both pilot counties, and never claim a spoken job title grants
+access to live records.
+
+Then check the code-switching separately, because it is the part most likely to
+regress when the prompt is edited:
+
+1. Open in deep Kiswahili — the reply must come back in deep Kiswahili.
+2. Switch mid-call to `So how much for plowing three acres in Kisumu?` — the
+   reply must switch with you and keep `plowing`, not translate it to `kulima`.
+3. Go back to Kiswahili — the reply must follow you back.
+4. At no point should the agent name a language, ask which one you prefer, or
+   read out a list.
+5. Ask for a price. The spoken figure must be one hedged number in words, in the
+   language you are using — never a digit, never a full range unless you push.
+
+## Before partner mode can be switched on
+
+`PARTNER_TOOLS.md` already has the guarded HTTP tool runner, the host allowlist,
+and the `PARTNER_TOOL_*` secret indirection. What is missing is entirely on the
+Hello Tractor side. Ask for:
+
+1. **Base URL and environment** — the sandbox and production hostnames, so they
+   can be added to `PARTNER_TOOL_ALLOWED_HOSTS`.
+2. **Auth scheme** — bearer key, OAuth client credentials, or mTLS. The current
+   runner supports a static header only; OAuth or mTLS needs code.
+3. **Endpoint contracts** for availability lookup, price or rate card, booking
+   creation, and booking status: paths, methods, request and response schemas,
+   and error shapes.
+4. **Their identifiers** — how a county, ward, farmer, booking agent, and
+   implement are keyed on their side, so the voice agent can map spoken input
+   onto real records.
+5. **Whether a voice channel may create bookings at all**, or may only record a
+   lead for a booking agent to confirm. This decides whether
+   `create_tractor_service_request` ever becomes a real write.
+6. **Rate limits and SLA** — the runner caps requests at 15 seconds, which is
+   already long for a live call; anything slower needs an async callback design.
+7. **Data-handling terms** for farmer names and phone numbers captured by voice.
+
+Two things also need building on our side once the contract lands: `POST` and
+`GET` are supported but OAuth token refresh is not, and there is no mapping
+layer between spoken county or implement names and partner identifiers.
 
 Run the GPU-independent integration tests from `voicera_backend`:
 

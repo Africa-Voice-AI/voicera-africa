@@ -2,7 +2,7 @@
 
 This directory contains the Swahili Automatic Speech Recognition (ASR) plugin for the VoicERA African Voice AI SDK. It implements a local FastAPI REST server that matches the standardized Msingi `/transcribe` API interface used by the voice pipeline.
 
-For the supervisor-facing engineering summary, see [DELIVERABLE_1_TECHNICAL_REPORT.md](DELIVERABLE_1_TECHNICAL_REPORT.md).
+The supervisor-facing engineering summary and the ASR evaluation report live in the separate documents repository (`voicera-docs`).
 
 ## Architecture
 

@@ -30,7 +30,8 @@ interface TestCallSheetProps {
 }
 
 // E.164 format validation regex
-const E164_REGEX = /^\+[1-9]\d{1,14}$/
+const E164_REGEX = /^\+[1-9]\d{7,14}$/
+const DEFAULT_PHONE_PREFIX = "+254"
 
 export function TestCallSheet({
   open,
@@ -94,7 +95,7 @@ export function TestCallSheet({
     }
 
     if (!E164_REGEX.test(trimmedNumber)) {
-      setError("Please enter a valid phone number in E.164 format (e.g., +1234567890)")
+      setError("Please enter a valid phone number in E.164 format (e.g., +254712345678)")
       setTouched(true)
       return
     }
@@ -140,8 +141,8 @@ export function TestCallSheet({
 
   return (
     <Sheet open={open} onOpenChange={handleClose}>
-      <SheetContent side="right" className="w-full sm:w-3/4 p-6 flex flex-col">
-        <SheetHeader className="space-y-3 pb-6 border-b">
+      <SheetContent side="right" className="flex w-full flex-col gap-0 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-w-2xl sm:p-6">
+        <SheetHeader className="space-y-3 border-b px-0 pb-5 pr-10 sm:pb-6">
           <div className="flex items-center gap-3">
             <div className="p-2 rounded-lg bg-primary/10">
               <Phone className="h-5 w-5 text-primary" />
@@ -157,7 +158,7 @@ export function TestCallSheet({
           </div>
         </SheetHeader>
 
-        <div className="flex-1 overflow-y-auto py-6">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-5 sm:py-6">
           <div className="flex flex-col gap-6">
             {/* Success Message */}
             {success && (
@@ -218,22 +219,17 @@ export function TestCallSheet({
                 <Input
                   id="customer-number"
                   type="tel"
-                  placeholder="+919999999999"
+                  placeholder="+254712345678"
+                  inputMode="tel"
+                  autoComplete="tel"
                   value={customerNumber}
                   onChange={(e) => {
-                    // If input is empty, reset to +91
-                    if (e.target.value === "") {
-                      handlePhoneChange("+91");
-                    } else if (!e.target.value.startsWith("+91")) {
-                      handlePhoneChange("+91" + e.target.value.replace(/^\+*/, ""));
-                    } else {
-                      handlePhoneChange(e.target.value);
-                    }
+                    const digits = e.target.value.replace(/\D/g, "").slice(0, 15)
+                    handlePhoneChange(digits ? `+${digits}` : "")
                   }}
                   onFocus={(e) => {
-                    // On focus, if input is empty, set default to "+91"
-                    if (!e.target.value || e.target.value === "") {
-                      handlePhoneChange("+91");
+                    if (!e.target.value) {
+                      handlePhoneChange(DEFAULT_PHONE_PREFIX)
                     }
                   }}
                   onBlur={() => setTouched(true)}
@@ -246,12 +242,12 @@ export function TestCallSheet({
               {showError ? (
                 <p id="phone-error" className="text-xs text-red-600 flex items-center gap-1">
                   <XCircle className="h-3 w-3" />
-                  Please enter a valid phone number in E.164 format (e.g., +1234567890)
+                  Please enter a valid phone number in E.164 format (e.g., +254712345678)
                 </p>
               ) : (
                 <p id="phone-help" className="text-xs text-slate-500 flex items-start gap-1.5">
                   <Info className="h-3 w-3 mt-0.5 shrink-0" />
-                  <span>Enter your phone number in E.164 format. Include country code (e.g., +1 for US, +254 for Kenya)</span>
+                  <span>Include your country code, for example +254 for Kenya or +256 for Uganda.</span>
                 </p>
               )}
             </div>
@@ -302,7 +298,7 @@ export function TestCallSheet({
           </div>
         </div>
 
-        <SheetFooter className="gap-3 pt-6 border-t mt-auto">
+        <SheetFooter className="mt-auto gap-3 border-t px-0 pt-5 sm:flex-row sm:pt-6">
           <Button
             variant="outline"
             onClick={handleClose}

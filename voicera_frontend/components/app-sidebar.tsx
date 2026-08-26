@@ -29,6 +29,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarSeparator,
+  useSidebar,
 } from "@/components/ui/sidebar"
 import {
   DropdownMenu,
@@ -95,6 +96,7 @@ const settingsNavItems = [
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const pathname = usePathname()
   const router = useRouter()
+  const { setOpenMobile } = useSidebar()
   const [user, setUser] = React.useState<User | null>(null)
   const [isLoading, setIsLoading] = React.useState(true)
 
@@ -115,6 +117,10 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     fetchUser()
   }, [router])
 
+  React.useEffect(() => {
+    setOpenMobile(false)
+  }, [pathname, setOpenMobile])
+
   const handleLogout = () => {
     clearAuth()
     router.push("/")
@@ -131,9 +137,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   }
 
   return (
-    <Sidebar collapsible="none" {...props}>
+    <Sidebar collapsible="offcanvas" {...props}>
       {/* Header - Logo area with proper padding */}
-      <SidebarHeader className="px-4 py-4">
+      <SidebarHeader className="px-4 pb-4 pt-[max(1rem,env(safe-area-inset-top))]">
         <div className="flex items-center">
           <img
             src="/voicera.svg"
@@ -153,7 +159,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           <SidebarGroupContent>
             <SidebarMenu className="space-y-1">
               {mainNavItems.map((item) => {
-                const isActive = pathname === item.url
+                const isActive = pathname === item.url || pathname.startsWith(`${item.url}/`)
                 return (
                   <SidebarMenuItem key={item.title}>
                     <SidebarMenuButton
@@ -162,8 +168,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                       tooltip={item.title}
                       className={
                         isActive
-                          ? "bg-primary text-primary-foreground shadow-sm hover:bg-primary hover:text-primary-foreground"
-                          : ""
+                          ? "min-h-11 bg-primary text-primary-foreground shadow-sm hover:bg-primary hover:text-primary-foreground md:min-h-8"
+                          : "min-h-11 md:min-h-8"
                       }
                     >
                       <Link href={item.url}>
@@ -180,7 +186,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       </SidebarContent>
 
       {/* Footer - Settings + User profile */}
-      <SidebarFooter className="px-3 py-3 mt-auto">
+      <SidebarFooter className="mt-auto px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         {/* Settings Navigation */}
         <div className="mb-3">
           <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider px-2 mb-2">
@@ -188,7 +194,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           </p>
           <SidebarMenu className="space-y-1">
             {settingsNavItems.map((item) => {
-              const isActive = pathname === item.url
+              const isActive = pathname === item.url || pathname.startsWith(`${item.url}/`)
               return (
                 <SidebarMenuItem key={item.title}>
                   <SidebarMenuButton
@@ -197,8 +203,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     tooltip={item.title}
                     className={
                       isActive
-                        ? "bg-primary text-primary-foreground shadow-sm hover:bg-primary hover:text-primary-foreground"
-                        : ""
+                        ? "min-h-11 bg-primary text-primary-foreground shadow-sm hover:bg-primary hover:text-primary-foreground md:min-h-8"
+                        : "min-h-11 md:min-h-8"
                     }
                   >
                     <Link href={item.url}>

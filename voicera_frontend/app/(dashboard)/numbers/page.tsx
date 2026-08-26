@@ -88,6 +88,9 @@ interface PhoneNumberDisplay extends PhoneNumber {
   agentName?: string
 }
 
+const DEFAULT_PHONE_PREFIX = "+254"
+const E164_REGEX = /^\+[1-9]\d{7,14}$/
+
 export default function NumbersPage() {
   const [phoneNumbers, setPhoneNumbers] = useState<PhoneNumberDisplay[]>([])
   const [agents, setAgents] = useState<Agent[]>([])
@@ -107,7 +110,7 @@ export default function NumbersPage() {
   const [isDetaching, setIsDetaching] = useState(false)
   const [agentPopoverOpen, setAgentPopoverOpen] = useState(false)
   const [addNumberDialogOpen, setAddNumberDialogOpen] = useState(false)
-  const [newPhoneNumber, setNewPhoneNumber] = useState("+91")
+  const [newPhoneNumber, setNewPhoneNumber] = useState(DEFAULT_PHONE_PREFIX)
   const [selectedProvider, setSelectedProvider] = useState<string>("")
   const [isAddingNumber, setIsAddingNumber] = useState(false)
   const [vobizNumbers, setVobizNumbers] = useState<string[]>([])
@@ -354,14 +357,8 @@ export default function NumbersPage() {
   }
 
   const handlePhoneNumberChange = (value: string) => {
-    // Ensure it starts with +91
-    if (!value.startsWith("+91")) {
-      setNewPhoneNumber("+91")
-      return
-    }
-    // Only allow digits after +91, max 10 digits
-    const digits = value.slice(3).replace(/\D/g, "").slice(0, 10)
-    setNewPhoneNumber("+91" + digits)
+    const digits = value.replace(/\D/g, "").slice(0, 15)
+    setNewPhoneNumber(digits ? `+${digits}` : DEFAULT_PHONE_PREFIX)
   }
 
   // Fetch Vobiz numbers when provider changes to Vobiz
@@ -400,10 +397,8 @@ export default function NumbersPage() {
         return
       }
     } else {
-      // For Plivo, validate phone number is exactly +91 followed by 10 digits
-      const digits = newPhoneNumber.slice(3)
-      if (digits.length !== 10) {
-        setErrorMessage("Phone number must be exactly 10 digits after +91")
+      if (!E164_REGEX.test(newPhoneNumber)) {
+        setErrorMessage("Enter a valid international phone number, for example +254712345678")
         setErrorDialogOpen(true)
         return
       }
@@ -456,7 +451,7 @@ export default function NumbersPage() {
       }
 
       setAddNumberDialogOpen(false)
-      setNewPhoneNumber("+91")
+      setNewPhoneNumber(DEFAULT_PHONE_PREFIX)
       setSelectedProvider("")
       setSelectedVobizNumber("")
       setVobizNumbers([])
@@ -487,9 +482,9 @@ export default function NumbersPage() {
 
   return (
     <TooltipProvider>
-      <div className="flex flex-col h-screen bg-neutral-50/40">
+      <div className="flex h-full min-h-0 min-w-0 flex-col bg-neutral-50/40">
         {/* Header */}
-        <header className="flex h-16 items-center justify-between gap-4 border-b bg-background/80 backdrop-blur-sm px-5 lg:px-8 sticky top-0 z-10">
+        <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center justify-between gap-4 border-b bg-background/80 px-4 backdrop-blur-sm sm:h-16 sm:px-5 lg:px-8">
           <div className="flex items-center gap-4">
             <nav className="flex items-center gap-1.5 text-base">
               <span className="text-muted-foreground hover:text-foreground cursor-pointer transition-colors">Dashboard</span>
@@ -502,10 +497,10 @@ export default function NumbersPage() {
         </header>
 
         {/* Main Content */}
-        <main className="flex-1 overflow-auto p-6 lg:p-10">
+        <main className="min-h-0 flex-1 overflow-auto p-4 sm:p-6 lg:p-10">
           {/* Telephony Section */}
-          <div className="flex items-center justify-between mb-8">
-            <div className="flex flex-col gap-3 w-full max-w-xs">
+          <div className="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex w-full flex-col gap-3 sm:max-w-xs">
               <Input
                 type="text"
                 placeholder="Search numbers"
@@ -516,7 +511,7 @@ export default function NumbersPage() {
             </div>
             <Button
               onClick={() => setAddNumberDialogOpen(true)}
-              className="h-12 rounded-xl bg-neutral-900 text-white hover:bg-neutral-800 gap-2 font-medium px-6"
+              className="h-12 w-full gap-2 rounded-xl bg-neutral-900 px-6 font-medium text-white hover:bg-neutral-800 sm:w-auto"
             >
               <Phone className="h-4 w-4" />
               Add New Number
@@ -837,7 +832,7 @@ export default function NumbersPage() {
           setAddNumberDialogOpen(open)
           if (!open) {
             // Reset state when dialog closes
-            setNewPhoneNumber("+91")
+            setNewPhoneNumber(DEFAULT_PHONE_PREFIX)
             setSelectedProvider("")
             setSelectedVobizNumber("")
             setVobizNumbers([])
@@ -916,7 +911,7 @@ export default function NumbersPage() {
                 variant="outline"
                 onClick={() => {
                   setAddNumberDialogOpen(false)
-                  setNewPhoneNumber("+91")
+                  setNewPhoneNumber(DEFAULT_PHONE_PREFIX)
                   setSelectedProvider("")
                   setSelectedVobizNumber("")
                   setVobizNumbers([])
@@ -930,7 +925,7 @@ export default function NumbersPage() {
                 disabled={
                   !selectedProvider || 
                   isAddingNumber ||
-                  (selectedProvider === "Vobiz" ? !selectedVobizNumber : newPhoneNumber.length !== 13) ||
+                  (selectedProvider === "Vobiz" ? !selectedVobizNumber : !E164_REGEX.test(newPhoneNumber)) ||
                   isLoadingVobizNumbers
                 }
                 className="bg-neutral-900 hover:bg-neutral-800"
@@ -950,7 +945,7 @@ export default function NumbersPage() {
 
         {/* Success Toast */}
         {showSuccessToast && (
-          <div className="fixed top-20 right-6 z-50 animate-in slide-in-from-top-5 fade-in-0 bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-lg shadow-lg flex items-center gap-3 min-w-[300px]">
+          <div className="fixed inset-x-4 top-20 z-50 flex animate-in items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-emerald-800 shadow-lg slide-in-from-top-5 fade-in-0 sm:inset-x-auto sm:right-6 sm:min-w-[300px]">
             <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
             <p className="font-medium">{successMessage}</p>
           </div>

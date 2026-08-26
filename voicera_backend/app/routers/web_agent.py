@@ -13,7 +13,9 @@ import json
 import queue
 import re
 import time
+from datetime import date
 from typing import Any, Dict, Iterator, List, Optional
+from urllib.parse import urlsplit
 
 import requests
 from fastapi import APIRouter, BackgroundTasks, HTTPException
@@ -205,6 +207,22 @@ def _messages_for_turn(
     config: Dict[str, Any], history: List[Dict[str, str]], transcript: str
 ) -> List[Dict[str, str]]:
     messages = [{"role": "system", "content": config.get("system_prompt") or DEFAULT_SYSTEM_PROMPT}]
+    # Callers say "Friday" and "next week"; tools want YYYY-MM-DD. Without a date
+    # anchor the model guesses, tools reject the past date, and it burns the
+    # tool-round budget retrying until the turn collapses.
+    today = date.today()
+    messages.append(
+        {
+            "role": "system",
+            "content": (
+                f"Today is {today:%A, %d %B %Y} ({today:%Y-%m-%d}). Resolve relative dates the "
+                f"caller gives you - today, tomorrow, Friday, next week - against this date, and "
+                f"pass tools an absolute YYYY-MM-DD date that is not in the past. If a caller "
+                f"names a weekday that has already passed this week, take them to mean the next "
+                f"one. Never say a date is in the past unless the caller explicitly named one."
+            ),
+        }
+    )
     for turn in history[-12:]:
         if turn.get("role") in ("user", "assistant") and turn.get("content"):
             messages.append({"role": turn["role"], "content": str(turn["content"])[:2000]})
@@ -443,7 +461,7 @@ def _synthesize(config: Dict[str, Any], text: str) -> Optional[str]:
 def _uses_nanovllm_tts(config: Dict[str, Any]) -> bool:
     provider = str((config.get("tts_model") or {}).get("name") or "").lower()
     if provider in {"nanovllmvoxcpm", "nano-vllm-voxcpm"}:
-        return True
+        return bool(settings.NANOVLLM_VOXCPM_URL)
     # Existing production agents were created with the Msingi provider before
     # Nano was introduced. Once an operator configures the Nano endpoint, use
     # it for those agents too instead of silently leaving the faster path idle.
@@ -869,21 +887,12 @@ def warmup(background_tasks: BackgroundTasks) -> Dict[str, Any]:
         except Exception:
             pass
 
-    def _ping_realtime_engine() -> None:
-        # The realtime WS server has no /health route of its own; any HTTPS
-        # request to the app reaches Modal's endpoint and triggers container
-        # scale-up the same way an actual WS connection would.
-        https_url = settings.REALTIME_WSS_URL.split("?", 1)[0].replace("wss://", "https://", 1)
-        try:
-            requests.get(https_url, timeout=300)
-        except Exception:
-            pass
-
-    # TTS (still used for spoken replies to typed messages) and the realtime
-    # voice engine (used by the "Ongea" voice button) both need warming.
-    # MSINGI_STT_URL is intentionally NOT pinged here: nothing in the web
-    # voice UI sends it audio anymore (voice input goes over REALTIME_WSS_URL
-    # instead), so warming it would just burn GPU time on an idle service.
+    background_tasks.add_task(_ping, settings.MSINGI_STT_URL)
     background_tasks.add_task(_ping, settings.MSINGI_TTS_URL)
-    background_tasks.add_task(_ping_realtime_engine)
+    if settings.NANOVLLM_VOXCPM_URL:
+        background_tasks.add_task(_ping, settings.NANOVLLM_VOXCPM_URL)
+    realtime = urlsplit(settings.REALTIME_WSS_URL)
+    if realtime.hostname and realtime.scheme in {"ws", "wss"}:
+        scheme = "https" if realtime.scheme == "wss" else "http"
+        background_tasks.add_task(_ping, f"{scheme}://{realtime.netloc}")
     return {"status": "warming"}

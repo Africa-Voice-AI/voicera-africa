@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -122,6 +123,64 @@ def list_documents(org_id: str) -> List[dict]:
     return out
 
 
+def _retrieve_stored_text_chunks(
+    *,
+    org_id: str,
+    question: str,
+    document_ids: List[str],
+    top_k: int,
+) -> List[dict]:
+    query: dict[str, Any] = {
+        "org_id": org_id,
+        "status": "ready",
+        "source_text": {"$exists": True},
+    }
+    if document_ids:
+        query["document_id"] = {"$in": document_ids}
+
+    documents = get_database()[COLLECTION_NAME].find(
+        query,
+        {"_id": 0, "document_id": 1, "original_filename": 1, "source_text": 1},
+    )
+    terms = {
+        token
+        for token in re.findall(r"[\w]+", question.lower())
+        if len(token) > 2
+    }
+    ranked: list[tuple[int, int, dict]] = []
+    position = 0
+
+    for document in documents:
+        source_text = str(document.get("source_text") or "").strip()
+        if not source_text:
+            continue
+        sections = re.split(r"(?=^#{1,3}\s+)", source_text, flags=re.MULTILINE)
+        for section in sections:
+            text = section.strip()
+            if not text:
+                continue
+            tokens = set(re.findall(r"[\w]+", text.lower()))
+            heading_tokens = set(re.findall(r"[\w]+", text.splitlines()[0].lower()))
+            score = len(terms & tokens) + 2 * len(terms & heading_tokens)
+            ranked.append(
+                (
+                    score,
+                    position,
+                    {
+                        "chunk_id": f"{document['document_id']}_stored_{position}",
+                        "document_id": document["document_id"],
+                        "source_filename": document.get("original_filename"),
+                        "text": text[:2000],
+                        "distance": None,
+                    },
+                )
+            )
+            position += 1
+
+    ranked.sort(key=lambda item: (-item[0], item[1]))
+    return [item[2] for item in ranked[:top_k]]
+
+
 def retrieve_chunks_for_query(
     *,
     org_id: str,
@@ -147,6 +206,18 @@ def retrieve_chunks_for_query(
     k = max(1, min(int(top_k or 3), 10))
     selected_ids = [d.strip() for d in (document_ids or []) if d and d.strip()]
 
+    def stored_chunks() -> List[dict]:
+        return _retrieve_stored_text_chunks(
+            org_id=org_id,
+            question=query,
+            document_ids=selected_ids,
+            top_k=k,
+        )
+
+    stored = stored_chunks()
+    if stored:
+        return stored
+
     api_key = resolve_openai_key_for_org(org_id)
     if not api_key:
         raise KnowledgeRetrievalError(
@@ -155,15 +226,24 @@ def retrieve_chunks_for_query(
 
     chroma_dir = chroma_dir_for_org(org_id)
     if not chroma_dir.is_dir():
-        return []
+        return stored_chunks()
 
     try:
         import chromadb
         from openai import OpenAI
     except ImportError as e:
+        fallback = stored_chunks()
+        if fallback:
+            return fallback
         raise KnowledgeRetrievalError(
             "RAG dependencies not installed in the backend process."
         ) from e
+
+    try:
+        chroma = chromadb.PersistentClient(path=str(chroma_dir.resolve()))
+        collection = chroma.get_collection(name="rag_docs")
+    except Exception:
+        return stored_chunks()
 
     client = OpenAI(api_key=api_key)
     try:
@@ -173,13 +253,10 @@ def retrieve_chunks_for_query(
         )
         q_emb = list(emb_resp.data[0].embedding)
     except Exception as e:
+        fallback = stored_chunks()
+        if fallback:
+            return fallback
         raise KnowledgeRetrievalError(f"Embedding failed: {e}") from e
-
-    try:
-        chroma = chromadb.PersistentClient(path=str(chroma_dir.resolve()))
-        collection = chroma.get_collection(name="rag_docs")
-    except Exception:
-        return []
 
     include = ["documents", "distances", "metadatas"]
     n_results = max(k, min(25, k * 4 if selected_ids else k))
@@ -215,7 +292,7 @@ def retrieve_chunks_for_query(
     dists_batch = results.get("distances") or []
     metas_batch = results.get("metadatas") or []
     if not ids_batch or not ids_batch[0]:
-        return []
+        return stored_chunks()
 
     ids = ids_batch[0]
     docs = docs_batch[0] if docs_batch else []
@@ -364,6 +441,10 @@ def run_ingest_job(document_id: str, org_id: str, original_filename: str, pdf_by
 
 def ingest_trusted_text(document_id: str, org_id: str, filename: str, text: str) -> None:
     """Ingest bundled MVP text without requiring a PDF upload."""
+    get_database()[COLLECTION_NAME].update_one(
+        {"document_id": document_id, "org_id": org_id},
+        {"$set": {"source_text": text}},
+    )
     api_key = resolve_openai_key_for_org(org_id)
     if not api_key:
         update_document(document_id, org_id, status="failed", error_message="No OpenAI API key configured.")
@@ -388,5 +469,11 @@ def ingest_trusted_text(document_id: str, org_id: str, filename: str, text: str)
             embedding_model=result.embedding_model,
         )
     except Exception as exc:
-        logger.exception("Trusted text ingest failed")
-        update_document(document_id, org_id, status="failed", error_message=str(exc)[:2000])
+        logger.warning("Trusted text vector ingest unavailable; using stored text: %s", exc)
+        update_document(
+            document_id,
+            org_id,
+            status="ready",
+            chunk_count=max(1, len(re.findall(r"^#{1,3}\s+", text, flags=re.MULTILINE))),
+            embedding_model="mongo-text-fallback",
+        )

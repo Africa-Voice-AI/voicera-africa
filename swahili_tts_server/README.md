@@ -3,9 +3,9 @@
 > **Production status (July 2026):** the platform's production TTS is now
 > **`msingiai/sauti-tts-swahili-voxcpm`** (VoxCPM2 full SFT, trained on CINECA
 > Leonardo — plain-Swahili CER 0.007), served on Modal GPUs behind the same
-> Msingi interface. See
-> [`DELIVERABLE_2_TECHNICAL_REPORT.md`](DELIVERABLE_2_TECHNICAL_REPORT.md) and
-> [`../MODAL_DEPLOYMENT.md`](../MODAL_DEPLOYMENT.md). This directory remains
+> Msingi interface. See [`../MODAL_DEPLOYMENT.md`](../MODAL_DEPLOYMENT.md); the
+> Deliverable 2 technical report lives in the separate documents repository
+> (`voicera-docs`). This directory remains
 > the self-hosted Sauti TTS V2 (Chatterbox LoRA) plugin.
 
 This directory contains the Swahili Text-to-Speech (TTS) plugin for the Voice AI SDK. It wraps the MsingiAI [`msingiai/sauti_tts_v2`](https://huggingface.co/msingiai/sauti_tts_v2) model behind the SDK-compatible Msingi `/tts/stream` REST interface.
@@ -122,6 +122,5 @@ The evaluator writes:
 
 ## Deliverable 2 Documents
 
-- `DIALECT_COVERAGE_NOTES.md`: dialect coverage and known limitations
-- `EVALUATION_REPORT.md`: benchmark procedure, metrics, and artifacts
-- `DELIVERABLE_2_TECHNICAL_REPORT.md`: implementation, validation, outcomes, and acceptance checklist
+The dialect coverage notes, evaluation report, and technical report moved to the
+separate documents repository (`voicera-docs`), under `deliverables/`.

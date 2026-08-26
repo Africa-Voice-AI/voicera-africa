@@ -180,7 +180,7 @@ export default function MembersPage() {
   return (
     <div className="flex flex-1 flex-col h-full overflow-hidden">
       {/* Fixed Header */}
-      <div className="flex-shrink-0 p-6 pb-0 space-y-4">
+      <div className="shrink-0 space-y-4 p-4 pb-0 sm:p-6 sm:pb-0">
         {/* Page Title */}
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight">Members</h1>
@@ -191,9 +191,9 @@ export default function MembersPage() {
 
         {/* Action Bar: Search, Count, Add Button */}
         {!isLoading && (
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-3 sm:flex-nowrap sm:gap-4">
             {/* Search Input - Left aligned, primary action */}
-            <div className="relative flex-1 max-w-sm">
+            <div className="relative order-1 w-full sm:w-auto sm:flex-1 sm:max-w-sm">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
                 placeholder="Search by name or email..."
@@ -204,7 +204,7 @@ export default function MembersPage() {
             </div>
 
             {/* Members Count - Center, informational */}
-            <div className="flex items-center gap-2 px-3 py-1.5 bg-muted/50 rounded-full">
+            <div className="order-2 flex items-center gap-2 rounded-full bg-muted/50 px-3 py-1.5">
               <Users className="h-4 w-4 text-muted-foreground" />
               <span className="text-sm font-medium text-muted-foreground">
                 {filteredMembers.length === allMembers.length 
@@ -215,19 +215,20 @@ export default function MembersPage() {
             </div>
 
             {/* Spacer */}
-            <div className="flex-1" />
+            <div className="hidden flex-1 sm:block" />
 
             {/* Add Member Button - Right aligned, secondary action */}
-            <Button onClick={generateInviteLink} className="gap-2">
+            <Button onClick={generateInviteLink} className="order-3 ml-auto gap-2">
               <UserPlus className="h-4 w-4" />
-              Add New Member
+              <span className="sm:hidden">Invite</span>
+              <span className="hidden sm:inline">Add New Member</span>
             </Button>
           </div>
         )}
       </div>
 
       {/* Members Grid */}
-      <ScrollArea className="flex-1 px-6 pb-6">
+      <ScrollArea className="min-h-0 flex-1 px-4 pb-4 sm:px-6 sm:pb-6">
         <div className="pt-4">
           {isLoading ? (
             <div className="flex items-center justify-center py-12">

@@ -52,6 +52,13 @@ type VoiceState = "off" | "connecting" | "listening" | "capturing" | "processing
 // 16kHz client-side before every chunk is sent — regardless of the browser's
 // native AudioContext rate (typically 44.1/48kHz).
 const REALTIME_SAMPLE_RATE = 16000
+const REALTIME_CONNECT_TIMEOUT_MS = 12000
+const VAD_START_RMS = 0.02
+const VAD_END_RMS = 0.012
+const VAD_START_MS = 180
+const VAD_END_MS = 850
+const MIN_VOICED_MS = 350
+const PRE_ROLL_CHUNKS = 8
 
 function resampleTo16k(input: Float32Array, srcRate: number): Float32Array {
   if (srcRate === REALTIME_SAMPLE_RATE) return input
@@ -122,6 +129,12 @@ export function ChatAgentSheet({
   // mic audio continuously and reacts to the events it gets back.
   const modeRef = useRef<VoiceState>("off")
   const wsRef = useRef<WebSocket | null>(null)
+  const realtimeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const ringRef = useRef<Float32Array[]>([])
+  const utteranceRef = useRef<Float32Array[]>([])
+  const speechMsRef = useRef(0)
+  const silenceMsRef = useRef(0)
+  const voicedMsRef = useRef(0)
   const assistantStartedRef = useRef(false)
   const messagesRef = useRef<Msg[]>([])
   messagesRef.current = messages
@@ -504,6 +517,101 @@ export function ChatAgentSheet({
     }
   }
 
+  async function sendUtterance(chunks: Float32Array[], sampleRate: number) {
+    const sampleCount = chunks.reduce((total, chunk) => total + chunk.length, 0)
+    const samples = new Float32Array(sampleCount)
+    let offset = 0
+    for (const chunk of chunks) {
+      samples.set(chunk, offset)
+      offset += chunk.length
+    }
+    setStatus("Inasikia…")
+    await runStream({
+      audio_b64: pcm16Base64(resampleTo16k(samples, sampleRate)),
+      mime_type: "audio/pcm",
+      speak: true,
+    })
+  }
+
+  function startTurnBasedVoice() {
+    const processor = procRef.current
+    const context = audioCtxRef.current
+    if (!processor || !context || modeRef.current === "off") return
+
+    if (realtimeTimeoutRef.current) {
+      clearTimeout(realtimeTimeoutRef.current)
+      realtimeTimeoutRef.current = null
+    }
+
+    const socket = wsRef.current
+    wsRef.current = null
+    if (socket) {
+      socket.onclose = null
+      socket.onerror = null
+      socket.close()
+    }
+
+    ringRef.current = []
+    utteranceRef.current = []
+    speechMsRef.current = 0
+    silenceMsRef.current = 0
+    voicedMsRef.current = 0
+    const chunkMs = (4096 / context.sampleRate) * 1000
+
+    processor.onaudioprocess = (event) => {
+      const mode = modeRef.current
+      if (mode === "off" || mode === "connecting" || mode === "processing") return
+
+      const samples = new Float32Array(event.inputBuffer.getChannelData(0))
+      let energy = 0
+      for (const sample of samples) energy += sample * sample
+      const rms = Math.sqrt(energy / samples.length)
+
+      ringRef.current.push(samples)
+      if (ringRef.current.length > PRE_ROLL_CHUNKS) ringRef.current.shift()
+
+      if (mode === "listening" || mode === "speaking") {
+        speechMsRef.current = rms > VAD_START_RMS ? speechMsRef.current + chunkMs : 0
+        if (speechMsRef.current < VAD_START_MS) return
+        if (mode === "speaking") {
+          stopPlayback()
+          abortRef.current?.abort()
+        }
+        utteranceRef.current = [...ringRef.current]
+        voicedMsRef.current = speechMsRef.current
+        silenceMsRef.current = 0
+        speechMsRef.current = 0
+        setMode("capturing")
+        setStatus("Ongea…")
+        return
+      }
+
+      if (mode !== "capturing") return
+      utteranceRef.current.push(samples)
+      if (rms > VAD_END_RMS) {
+        silenceMsRef.current = 0
+        voicedMsRef.current += chunkMs
+      } else {
+        silenceMsRef.current += chunkMs
+      }
+      if (silenceMsRef.current < VAD_END_MS) return
+
+      const voicedDuration = voicedMsRef.current
+      const utterance = utteranceRef.current
+      utteranceRef.current = []
+      if (voicedDuration >= MIN_VOICED_MS) {
+        setMode("processing")
+        void sendUtterance(utterance, context.sampleRate)
+      } else {
+        setMode("listening")
+        setStatus("Nakusikiliza…")
+      }
+    }
+
+    setMode("listening")
+    setStatus("Nakusikiliza… ongea tu, kama simu")
+  }
+
   // ---------- hands-free conversation ----------
   async function startConversation() {
     // Guard set synchronously (before any await) so a second click while
@@ -514,29 +622,54 @@ export function ChatAgentSheet({
     setStatus("Inaunganisha…")
     try {
       // Bootstrap fetch and mic permission don't depend on each other — run
-      // them concurrently so the WS connect (which starts the engine's cold
-      // start, the dominant latency cost) isn't delayed by whichever is slower
-      // stacking on top of the other.
-      const [bootstrapRes, stream] = await Promise.all([
-        fetch(`/api/web-agent/${encodeURIComponent(agentId)}/realtime-session`),
+      // them concurrently so mic-permission wait time doesn't stack on top of
+      // the bootstrap round trip before we can even attempt the WS connect.
+      const [bootstrap, stream] = await Promise.all([
+        (async (): Promise<RealtimeSessionBootstrap | null> => {
+          try {
+            const bootstrapRes = await fetch(
+              `/api/web-agent/${encodeURIComponent(agentId)}/realtime-session`,
+              { signal: AbortSignal.timeout(8000) }
+            )
+            if (bootstrapRes.ok) return await bootstrapRes.json()
+          } catch {
+            // Falls through to turn-based voice below.
+          }
+          return null
+        })(),
         navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
         }),
       ])
       streamRef.current = stream
-      if (!bootstrapRes.ok) throw new Error("realtime-session bootstrap failed")
-      const bootstrap: RealtimeSessionBootstrap = await bootstrapRes.json()
       const ctx = new AudioContext()
       audioCtxRef.current = ctx
       const source = ctx.createMediaStreamSource(stream)
       const proc = ctx.createScriptProcessor(4096, 1, 1)
       procRef.current = proc
+      source.connect(proc)
+      proc.connect(ctx.destination)
+
+      if (!bootstrap?.wss_url) {
+        startTurnBasedVoice()
+        return
+      }
 
       const ws = new WebSocket(bootstrap.wss_url)
       wsRef.current = ws
       assistantStartedRef.current = false
+      realtimeTimeoutRef.current = setTimeout(() => {
+        if (wsRef.current === ws && ws.readyState !== WebSocket.OPEN) {
+          startTurnBasedVoice()
+        }
+      }, REALTIME_CONNECT_TIMEOUT_MS)
 
       ws.onopen = () => {
+        if (wsRef.current !== ws) return
+        if (realtimeTimeoutRef.current) {
+          clearTimeout(realtimeTimeoutRef.current)
+          realtimeTimeoutRef.current = null
+        }
         ws.send(
           JSON.stringify({
             type: "session.update",
@@ -558,9 +691,11 @@ export function ChatAgentSheet({
           /* ignore malformed frames */
         }
       }
-      ws.onerror = () => setStatus("Muunganisho umeshindikana / connection error")
+      ws.onerror = () => {
+        if (wsRef.current === ws) startTurnBasedVoice()
+      }
       ws.onclose = () => {
-        if (modeRef.current !== "off") endConversation()
+        if (wsRef.current === ws && modeRef.current !== "off") startTurnBasedVoice()
       }
 
       proc.onaudioprocess = (e) => {
@@ -572,8 +707,6 @@ export function ChatAgentSheet({
         )
       }
 
-      source.connect(proc)
-      proc.connect(ctx.destination) // keeps processor alive; outputs silence
     } catch {
       endConversation()
       setStatus("Ruhusu matumizi ya kipaza sauti / allow microphone access")
@@ -582,6 +715,10 @@ export function ChatAgentSheet({
 
   function endConversation() {
     setMode("off")
+    if (realtimeTimeoutRef.current) {
+      clearTimeout(realtimeTimeoutRef.current)
+      realtimeTimeoutRef.current = null
+    }
     abortRef.current?.abort()
     stopPlayback()
     procRef.current?.disconnect()
@@ -608,17 +745,17 @@ export function ChatAgentSheet({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="w-full sm:max-w-xl p-0 flex flex-col h-full">
-        <SheetHeader className="space-y-3 p-4 sm:p-6 border-b shrink-0">
+      <SheetContent side="right" className="flex h-dvh w-full min-w-0 flex-col gap-0 p-0 sm:max-w-xl">
+        <SheetHeader className="shrink-0 space-y-3 border-b p-4 pr-12 pt-[max(1rem,env(safe-area-inset-top))] sm:p-6 sm:pr-12">
           <div className="flex items-center gap-3">
             <div className="h-10 w-10 rounded-xl bg-emerald-100 flex items-center justify-center">
               <Bot className="h-5 w-5 text-emerald-600" />
             </div>
-            <div>
-              <SheetTitle className="text-left">
+            <div className="min-w-0">
+              <SheetTitle className="truncate text-left">
                 {agent ? getAgentDisplayName(agent) : "Agent"}
               </SheetTitle>
-              <SheetDescription className="text-left">
+              <SheetDescription className="text-left text-xs sm:text-sm">
                 Mazungumzo ya sauti au maandishi · {meta?.language || "Swahili"}
                 {meta && !meta.llm_configured && (
                   <span className="ml-2 text-amber-600">· echo mode (no LLM key)</span>
@@ -629,7 +766,7 @@ export function ChatAgentSheet({
         </SheetHeader>
 
         {/* Conversation */}
-        <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-3">
+        <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 space-y-3">
           {messages.length === 0 && (
             <p className="text-sm text-slate-400 text-center mt-10">
               Anza mazungumzo — bonyeza kitufe cha sauti au andika ujumbe.
@@ -697,7 +834,7 @@ export function ChatAgentSheet({
 
           {voiceState !== "off" ? (
             /* Live conversation mode: hands-free, like a phone call */
-            <div className="flex items-center justify-center gap-6 py-1">
+            <div className="flex items-center justify-center gap-3 py-1 sm:gap-6">
               <div className="relative flex items-center justify-center">
                 {(voiceState === "listening" || voiceState === "capturing") && (
                   <span
@@ -718,7 +855,7 @@ export function ChatAgentSheet({
                   )}
                 </div>
               </div>
-              <div className="text-sm text-slate-600 min-w-24">
+              <div className="min-w-20 text-xs text-slate-600 sm:min-w-24 sm:text-sm">
                 {voiceState === "connecting" && "Inaunganisha…"}
                 {voiceState === "listening" && "Nakusikiliza…"}
                 {voiceState === "capturing" && "Ongea…"}
@@ -731,6 +868,7 @@ export function ChatAgentSheet({
                 variant="outline"
                 className="h-12 px-4 rounded-xl border-red-200 text-red-600 hover:bg-red-50"
                 title="Maliza mazungumzo"
+                aria-label="Maliza mazungumzo"
               >
                 <PhoneOff className="h-5 w-5" />
               </Button>
@@ -743,6 +881,7 @@ export function ChatAgentSheet({
                 onClick={startConversation}
                 className="h-12 px-4 rounded-xl shrink-0 bg-emerald-600 hover:bg-emerald-700 text-white"
                 title="Anza mazungumzo ya sauti - hands-free"
+                aria-label="Anza mazungumzo ya sauti"
               >
                 <Mic className="h-5 w-5 sm:mr-2" />
                 <span className="hidden sm:inline">Ongea</span>
@@ -766,6 +905,7 @@ export function ChatAgentSheet({
                 disabled={busy || !input.trim()}
                 size="icon"
                 className="h-12 w-12 rounded-xl shrink-0 bg-slate-900 hover:bg-slate-800"
+                aria-label="Tuma ujumbe"
               >
                 {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Send className="h-5 w-5" />}
               </Button>

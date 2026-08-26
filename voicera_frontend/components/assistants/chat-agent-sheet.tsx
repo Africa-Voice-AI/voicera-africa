@@ -53,6 +53,12 @@ type VoiceState = "off" | "connecting" | "listening" | "capturing" | "processing
 // native AudioContext rate (typically 44.1/48kHz).
 const REALTIME_SAMPLE_RATE = 16000
 const REALTIME_CONNECT_TIMEOUT_MS = 12000
+// Last-resort watchdog for the /stream NDJSON reader: the backend's own
+// OpenAI call now times out at 30s and always yields a "done" event, so
+// under normal failure this never fires. It exists for the case where even
+// that doesn't happen — a wedged proxy or a connection dropped without a
+// FIN — which otherwise left the UI stuck in "Inafikiria..." indefinitely.
+const STREAM_INACTIVITY_TIMEOUT_MS = 45000
 const VAD_START_RMS = 0.02
 const VAD_END_RMS = 0.012
 const VAD_START_MS = 180
@@ -302,8 +308,18 @@ export function ChatAgentSheet({
     streamDoneRef.current = false
     let assistantStarted = false
     let asrS: number | undefined
+    let timedOut = false
+    let watchdog: ReturnType<typeof setTimeout> | null = null
+    const armWatchdog = () => {
+      if (watchdog) clearTimeout(watchdog)
+      watchdog = setTimeout(() => {
+        timedOut = true
+        ac.abort()
+      }, STREAM_INACTIVITY_TIMEOUT_MS)
+    }
 
     try {
+      armWatchdog()
       const res = await fetch(`/api/web-agent/${encodeURIComponent(agentId)}/stream`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -370,6 +386,7 @@ export function ChatAgentSheet({
       for (;;) {
         const { done, value } = await reader.read()
         if (done) break
+        armWatchdog()
         buf += decoder.decode(value, { stream: true })
         let nl
         while ((nl = buf.indexOf("\n")) >= 0) {
@@ -384,10 +401,24 @@ export function ChatAgentSheet({
         }
       }
     } catch (err) {
-      if (!(err instanceof DOMException && err.name === "AbortError")) {
+      // A dropped/stalled connection can leave the last assistant bubble
+      // mid-sentence with its cursor stuck on forever — close it out
+      // whenever the stream ends abnormally, not just on a clean "done".
+      setMessages((m) => {
+        const copy = [...m]
+        const last = copy[copy.length - 1]
+        if (last?.role === "assistant" && last.streaming) {
+          copy[copy.length - 1] = { ...last, streaming: false }
+        }
+        return copy
+      })
+      if (timedOut) {
+        setStatus("Muda umeisha, jaribu tena / timed out, try again")
+      } else if (!(err instanceof DOMException && err.name === "AbortError")) {
         setStatus(err instanceof Error ? err.message : "Error")
       }
     } finally {
+      if (watchdog) clearTimeout(watchdog)
       streamDoneRef.current = true
       if (modeRef.current === "processing") maybeFinishSpeaking()
     }

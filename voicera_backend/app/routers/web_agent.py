@@ -412,7 +412,10 @@ def _llm_reply(
     try:
         from openai import OpenAI
 
-        client = OpenAI(api_key=api_key)
+        # Explicit timeout: the SDK default is 600s, which would leave a
+        # stalled turn hanging in "Inafikiria..." for ten minutes with the
+        # streaming reader never reaching `done` on the frontend.
+        client = OpenAI(api_key=api_key, timeout=30.0)
         reply = _completion_with_tools(client, config, _messages_for_turn(config, history, transcript))
         # If the cap was still hit, never speak a half-sentence: trim to the
         # last complete sentence boundary.
@@ -719,7 +722,10 @@ def stream_turn(agent_id: str, request: StreamRequest):
             try:
                 from openai import OpenAI
 
-                client = OpenAI(api_key=api_key)
+                # Explicit timeout: the SDK default is 600s, which would leave a
+                # stalled turn hanging in "Inafikiria..." for ten minutes with the
+                # streaming reader never reaching `done` on the frontend.
+                client = OpenAI(api_key=api_key, timeout=30.0)
                 sentence_buf = ""
                 tools = build_openai_tools(config)
                 if tools:

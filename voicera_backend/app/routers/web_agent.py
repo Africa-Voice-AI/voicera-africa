@@ -869,6 +869,21 @@ def warmup(background_tasks: BackgroundTasks) -> Dict[str, Any]:
         except Exception:
             pass
 
-    background_tasks.add_task(_ping, settings.MSINGI_STT_URL)
+    def _ping_realtime_engine() -> None:
+        # The realtime WS server has no /health route of its own; any HTTPS
+        # request to the app reaches Modal's endpoint and triggers container
+        # scale-up the same way an actual WS connection would.
+        https_url = settings.REALTIME_WSS_URL.split("?", 1)[0].replace("wss://", "https://", 1)
+        try:
+            requests.get(https_url, timeout=300)
+        except Exception:
+            pass
+
+    # TTS (still used for spoken replies to typed messages) and the realtime
+    # voice engine (used by the "Ongea" voice button) both need warming.
+    # MSINGI_STT_URL is intentionally NOT pinged here: nothing in the web
+    # voice UI sends it audio anymore (voice input goes over REALTIME_WSS_URL
+    # instead), so warming it would just burn GPU time on an idle service.
     background_tasks.add_task(_ping, settings.MSINGI_TTS_URL)
+    background_tasks.add_task(_ping_realtime_engine)
     return {"status": "warming"}

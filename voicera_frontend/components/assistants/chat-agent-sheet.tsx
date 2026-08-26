@@ -143,7 +143,10 @@ export function ChatAgentSheet({
     setStatus("")
     const warm = () => fetch(`/api/web-agent/warmup`, { method: "POST" }).catch(() => {})
     warm()
-    const warmTimer = setInterval(warm, 4 * 60_000)
+    // Must stay under the engine's scaledown_window (90s, see
+    // S2S_SCALEDOWN_WINDOW_S in modal_app_voicera.py) or the container goes
+    // cold again between pings, defeating the point of this timer.
+    const warmTimer = setInterval(warm, 60_000)
     fetch(`/api/web-agent/${encodeURIComponent(agentId)}`)
       .then((r) => r.json())
       .then((m: AgentMeta) => {
@@ -510,14 +513,19 @@ export function ChatAgentSheet({
     setMode("connecting")
     setStatus("Inaunganisha…")
     try {
-      const bootstrapRes = await fetch(`/api/web-agent/${encodeURIComponent(agentId)}/realtime-session`)
+      // Bootstrap fetch and mic permission don't depend on each other — run
+      // them concurrently so the WS connect (which starts the engine's cold
+      // start, the dominant latency cost) isn't delayed by whichever is slower
+      // stacking on top of the other.
+      const [bootstrapRes, stream] = await Promise.all([
+        fetch(`/api/web-agent/${encodeURIComponent(agentId)}/realtime-session`),
+        navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        }),
+      ])
+      streamRef.current = stream
       if (!bootstrapRes.ok) throw new Error("realtime-session bootstrap failed")
       const bootstrap: RealtimeSessionBootstrap = await bootstrapRes.json()
-
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      })
-      streamRef.current = stream
       const ctx = new AudioContext()
       audioCtxRef.current = ctx
       const source = ctx.createMediaStreamSource(stream)

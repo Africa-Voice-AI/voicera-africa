@@ -44,12 +44,23 @@ class Settings:
 
     # Msingi speech services (Sauti ASR / TTS on Modal GPUs) - used by the
     # web-agent voice channel so people can talk to agents in the browser.
+    # ASR: jackline-mboya/sauti-v2 (sauti-asr-v2.2, bearer-authenticated,
+    # /transcribe matches this codebase's existing contract exactly).
     MSINGI_STT_URL: str = os.getenv(
-        "MSINGI_STT_URL", "https://korir--voicera-s2s-sautiasr-web.modal.run"
+        "MSINGI_STT_URL", "https://jackline-mboya--sauti-v2-sautiasr-web.modal.run"
     )
+    # TTS: still korir/voicera-s2s. jackline-mboya/sauti-v2's TTS has no
+    # /tts/stream route (confirmed in its own docs — it's non-streaming by
+    # design), but _iter_tts_pcm()'s /tts/stream call drives the main /stream
+    # chat endpoint's spoken replies — the highest-traffic voice path. Swapping
+    # this would 404 every reply until either that route exists or the
+    # pipelined-TTS code path is changed to tolerate a non-streaming backend.
     MSINGI_TTS_URL: str = os.getenv(
         "MSINGI_TTS_URL", "https://korir--voicera-s2s-sautitts-web.modal.run"
     )
+    # Bearer token jackline-mboya/sauti-v2 requires (korir/voicera-s2s takes
+    # no credentials at all, so this is a no-op there).
+    MSINGI_SPEECH_API_KEY: str = os.getenv("MSINGI_SPEECH_API_KEY", "")
     # Optional Nano-vLLM VoxCPM service. When an agent selects the
     # NanoVLLMVoxCPM TTS provider, web voice uses its raw PCM stream.
     NANOVLLM_VOXCPM_URL: str = os.getenv("NANOVLLM_VOXCPM_URL", "")

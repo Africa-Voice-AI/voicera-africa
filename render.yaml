@@ -49,11 +49,20 @@ services:
         value: "False"
       - key: FRONTEND_URL
         sync: false
-      # Sauti speech services on Modal GPUs (used by the web voice channel)
+      # Sauti speech services on Modal GPUs (used by the web voice channel).
+      # ASR: jackline-mboya/sauti-v2 (sauti-asr-v2.2, live, bearer-auth'd —
+      # confirmed healthy 2026-08-31). Needs MSINGI_SPEECH_API_KEY set below.
       - key: MSINGI_STT_URL
-        value: https://korir--voicera-s2s-sautiasr-web.modal.run
+        value: https://jackline-mboya--sauti-v2-sautiasr-web.modal.run
+      # TTS: still korir/voicera-s2s (no credentials needed) — jackline-mboya's
+      # TTS has no /tts/stream route, which _iter_tts_pcm() needs for the main
+      # /stream chat endpoint's spoken replies. Don't swap until that route
+      # exists or the pipelined-TTS code path is changed to tolerate it.
       - key: MSINGI_TTS_URL
         value: https://korir--voicera-s2s-sautitts-web.modal.run
+      # Bearer token for jackline-mboya/sauti-v2 (MSINGI_STT_URL above).
+      - key: MSINGI_SPEECH_API_KEY
+        sync: false
       # Optional accelerated Nano-vLLM VoxCPM endpoint on Modal.
       - key: NANOVLLM_VOXCPM_URL
         sync: false
@@ -98,11 +107,16 @@ services:
         sync: false
       - key: JOHNAIC_WEBSOCKET_URL
         sync: false
-      # Msingi speech services on Modal GPUs
+      # Msingi speech services on Modal GPUs — same split as voicera-backend
+      # above: ASR on jackline-mboya/sauti-v2, TTS still on korir/voicera-s2s
+      # because MsingiRESTTTSService (services/msingi/tts.py) only knows
+      # /tts/stream, which jackline-mboya's TTS doesn't have.
       - key: MSINGI_STT_URL
-        value: https://korir--voicera-s2s-sautiasr-web.modal.run
+        value: https://jackline-mboya--sauti-v2-sautiasr-web.modal.run
       - key: MSINGI_TTS_URL
         value: https://korir--voicera-s2s-sautitts-web.modal.run
+      - key: MSINGI_SPEECH_API_KEY
+        sync: false
       # Optional accelerated Nano-vLLM VoxCPM endpoint on Modal.
       - key: NANOVLLM_VOXCPM_URL
         sync: false

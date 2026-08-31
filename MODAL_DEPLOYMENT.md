@@ -89,11 +89,39 @@ the cache. The TTS weights (~9.5 GB) download once into the `hf-hub-cache` volum
 each cold container loads them in ~170 s — the TTS service therefore stays warm for 20
 minutes after the last request.
 
-Deployed URLs (workspace `korir`):
+Deployed URLs (workspace `korir`, currently live, no credentials required):
 
 - Demo page: `https://korir--voicera-s2s-demo.modal.run`
 - ASR: `https://korir--voicera-s2s-sautiasr-web.modal.run`
 - TTS: `https://korir--voicera-s2s-sautitts-web.modal.run`
+
+### ASR now on `jackline-mboya`/`sauti-v2` (authenticated)
+
+A second deployment, workspace `jackline-mboya`, app `sauti-v2` (see
+`MODAL_SAUTI_V2.md` on the `modal` branch for the full spec) — `msingiai/sauti-asr-v2.2`,
+bearer-authenticated, confirmed live and healthy 2026-08-31:
+
+```
+GET https://jackline-mboya--sauti-v2-sautiasr-web.modal.run/health
+-> {"status":"healthy","model":"msingiai/sauti-asr-v2.2","device":"cuda:0","provider":"Msingi AI (Modal)"}
+```
+
+`render.yaml`'s `MSINGI_STT_URL` now points here for both `voicera-backend`
+and `voicera-voice-server`, with `MSINGI_SPEECH_API_KEY` sending the required
+`Authorization: Bearer` header (both services already implement this; the old
+`korir` endpoints below need no credentials at all, so it's a no-op there).
+
+**TTS deliberately stays on `korir`/`voicera-s2s`, not `jackline-mboya`/`sauti-v2`.**
+The new deployment's TTS is non-streaming by design — no `/tts/stream` route
+exists. That route is exactly what `_iter_tts_pcm()` in `web_agent.py` calls
+for the main `/stream` chat endpoint's spoken replies (the highest-traffic
+voice path), and it's the *only* method `voice_2_voice_server`'s
+`MsingiRESTTTSService` (`services/msingi/tts.py`) knows at all. Swapping TTS
+over would 404 every spoken reply on both services. Move it only once either
+a `/tts/stream` route is added on the `jackline-mboya` side, or the pipelined-TTS
+code paths are changed to work against a non-streaming backend (buffering the
+full WAV instead of streaming sentence-by-sentence — a real latency
+trade-off, not just a URL change).
 
 ## Smoke test
 

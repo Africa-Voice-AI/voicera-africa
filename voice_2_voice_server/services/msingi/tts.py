@@ -36,6 +36,8 @@ class MsingiRESTTTSService(TTSService):
             )
 
         self._server_url = f"{server_url.rstrip('/')}/tts/stream"
+        api_key = os.getenv("MSINGI_SPEECH_API_KEY")
+        self._headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
         self._speaker = speaker
         self._description = description
         self._play_steps_in_s = play_steps_in_s
@@ -83,7 +85,7 @@ class MsingiRESTTTSService(TTSService):
             async with session.post(
                 self._server_url,
                 json=payload,
-                headers={"Accept": "application/x-ndjson"},
+                headers={**self._headers, "Accept": "application/x-ndjson"},
             ) as response:
                 if response.status != 200:
                     yield ErrorFrame(f"Server error: {response.status}")

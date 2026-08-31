@@ -1,10 +1,18 @@
 from __future__ import annotations
 
+import os
 from datetime import date, timedelta
 from typing import Any
 
 
 POOL_THRESHOLD_ACRES = 61.8
+
+# A Hub Manager's dispatch schedule covers every booking agent in the county.
+# At demo scale that is three rows; at pilot scale it is several hundred, which
+# is both unreadable on a phone call and wasteful in the model's context. The
+# count stays truthful either way, so the agent can say "you have 214 dispatches
+# this week, the nearest fifteen are" rather than reciting all of them.
+MAX_DISPATCH_ROWS = 15
 
 PILOT_HUBS: dict[str, dict[str, Any]] = {
     "Kisumu": {
@@ -347,6 +355,19 @@ PILOT_HUBS: dict[str, dict[str, Any]] = {
 }
 
 
+def _use_pilot_scale() -> bool:
+    return os.getenv("HELLO_TRACTOR_DATA_SCALE", "demo").strip().lower() == "pilot"
+
+
+if _use_pilot_scale():
+    # Opt-in only. Unset, the agent sees exactly the curated hubs above, which
+    # is what the test suite pins. Set to "pilot", the curated records are kept
+    # and a Kisumu-sized operation is generated around them.
+    from app.services import hello_tractor_synthetic
+
+    PILOT_HUBS = hello_tractor_synthetic.expand(PILOT_HUBS)
+
+
 class MockOperationError(ValueError):
     pass
 
@@ -644,6 +665,7 @@ def dispatch_schedule(
             }
         )
     dispatches.sort(key=lambda dispatch: (dispatch["service_date"], dispatch["dispatch_id"]))
+    shown = dispatches[:MAX_DISPATCH_ROWS]
     return {
         "found": True,
         "hub": hub["hub_name"],
@@ -651,7 +673,9 @@ def dispatch_schedule(
         "role": role,
         "service_date": service_date or None,
         "dispatch_count": len(dispatches),
-        "dispatches": dispatches,
+        "dispatches_shown": len(shown),
+        "truncated": len(shown) < len(dispatches),
+        "dispatches": shown,
     }
 
 

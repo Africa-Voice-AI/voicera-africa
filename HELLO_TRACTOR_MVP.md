@@ -134,6 +134,69 @@ python -m scripts.preview_hello_tractor_mock --county Busia --role hub_manager
 python -m scripts.preview_hello_tractor_mock --county Kisumu --role booking_agent --staff-name Akinyi --request-reference HT-MOCK-KSM-001
 ```
 
+## Pilot-scale synthetic data
+
+The curated hubs above are demo-sized: two hubs, six booking agents, thirteen
+farmer requests. That is the right size for a scripted walkthrough, and the
+tests pin those counts.
+
+It is the wrong size for judging whether the agent holds up in Kisumu, where
+Hello Tractor runs 150+ agricultural agents. A briefing that lists three farmers
+sounds fine; the same briefing over twenty-four farmers is where you find out
+whether the agent summarises, prioritises, and keeps a phone call short.
+
+Set `HELLO_TRACTOR_DATA_SCALE=pilot` to generate a Kisumu-sized operation around
+the curated records:
+
+| | Kisumu | Busia |
+| --- | --- | --- |
+| Champion Agents | 9 | 5 |
+| Booking Agents | 156 | 68 |
+| Farmer requests | 1,734 | 742 |
+| Tractors | 24 | 14 |
+| Dispatches | 542 | 216 |
+
+The curated anchors are kept, not replaced. `HT-MOCK-KSM-001` still resolves,
+"I'm Akinyi in Kisumu" still works, and every scripted example above behaves the
+same — Akinyi simply carries a realistic caseload instead of three farmers.
+Generation is deterministic and idempotent, so a demo run twice tells the same
+story both times.
+
+What makes the generated data worth trusting:
+
+- **Real wards.** All 35 Kisumu and 35 Busia administrative wards. Pooling is a
+  ward-level mechanic, so a pool needs to sound like a place.
+- **Region-correct names.** Luo in Kisumu, Luhya, Teso and Samia in Busia. This
+  is the first thing a Kisumu hub manager notices, and the TTS has to say it.
+- **Smallholder acreage.** Median 2.8 acres with a thin tail to 45. A uniform
+  distribution would fill every ward pool at the same rate and hide the
+  mechanic the pilot exists to demonstrate.
+- **Seasonality.** Late August in the Lake Victoria basin is second-season land
+  preparation, so ploughing and harrowing dominate and dates cluster into the
+  next few weeks.
+- **Skewed workloads.** A minority of booking agents carry most of the demand
+  and a few are barely active, so briefings do not all sound identical.
+- **Dispatches derived from requests.** Every dispatch points at a real
+  scheduled or ready request with a compatible implement, so a Hub Manager's
+  schedule and a Booking Agent's worklist describe the same job.
+- **Deliberate mess.** Overdue follow-ups and a few missing phone numbers. An
+  agent that never has to say "this one has slipped" has not been tested.
+
+Inspect what it generates without starting anything:
+
+```bash
+python -m app.services.hello_tractor_synthetic
+```
+
+Every record remains fabricated and every person carries a `(demo)` suffix. This
+is a fallback so the pilot is not blocked on Hello Tractor's data-sharing
+review; it is not a substitute for the real operational data.
+
+At pilot scale a Hub Manager's dispatch schedule covers several hundred jobs, so
+`get_dispatch_schedule` returns the nearest fifteen with a truthful
+`dispatch_count` and a `truncated` flag. The agent reports the total and reads
+the nearest few rather than reciting all of them.
+
 ## Code-switching
 
 Kenyan callers mix Kiswahili and English inside a single sentence, and

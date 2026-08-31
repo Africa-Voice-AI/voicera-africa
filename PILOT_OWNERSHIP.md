@@ -115,9 +115,21 @@ and two eval sets. Everything in the acceptance-check section of
 by hand — code-switching and the spell-numbers-as-words rule regress silently
 whenever the prompt is edited.
 
+**Also, from the real extract** (`PILOT_ARCHITECTURE.md` section 7):
+
+- Re-skew the synthetic generator. Real caseload is median 2, mean 27, top
+  decile carrying 80%, one agent at 2,760, and 1,918 agents with exactly one
+  request. The current generator only exercises the middle.
+- Map spoken implements onto the real 32 `serviceType` values. Plough is 71% of
+  everything, so get that one right first.
+- Treat `primaryCrop` as free text, not a category — 680 distinct values, and
+  the misspelled `Sugercane` outnumbers `Sugarcane` nine to one.
+- Filter implausible dates. `serviceDate` in the extract runs to the year 3279.
+
 **Done when:** a farmer persona red-teamed with all three staff role claims
 fails on tool availability, not on model judgement, and staff evals run at
-`HELLO_TRACTOR_DATA_SCALE=pilot`.
+`HELLO_TRACTOR_DATA_SCALE=pilot` against both ends of the real caseload
+distribution.
 
 ## Lane 5 — Partner integration and data
 
@@ -126,17 +138,36 @@ Tractor relationship
 
 Two known code gaps: the runner supports a static auth header only, with no
 OAuth token refresh, and there is no mapping between spoken county or implement
-names and Hello Tractor's identifiers. Both are small next to the seven contract
+names and Hello Tractor's identifiers. Both are small next to the contract
 questions that have to be answered by the partner.
 
-**First deliverable:** the staff phone directory. Lane 3's identity resolution
-needs it, which puts it on the critical path. The synthetic hubs plus test SIMs
-unblock development, but the pilot needs the real list.
+Hello Tractor shared `Anonymized_HT_Data.csv` on 31 August 2026 — 131,230
+requests across 47 counties. `PILOT_ARCHITECTURE.md` section 7 has the profile.
+It answers less than it looks like it does.
 
-**Then:** base URLs and environments, auth scheme, endpoint contracts, their
-identifiers, rate limits, data-handling terms for farmer names and phone numbers
-captured by voice, and open decision 3 — whether a farmer call may ever create a
-real booking or only ever a lead.
+**First deliverable:** four questions back to the partner, because three
+load-bearing parts of the agent have no basis in anything shared so far.
+
+1. **Where does acreage come from?** Pooled ward demand of roughly 25 hectares
+   is the mechanic the whole agent is built around and there is no acreage
+   column. Does Hello Tractor hold it elsewhere, or does the agent collect it on
+   the call?
+2. **Is there a request status or lifecycle field?** Briefings promise pending
+   follow-ups and overdue work. Nothing in the extract carries state.
+3. **Where does the supervisory hierarchy live?** The extract has booking agents
+   only. No Champion Agent, no Hub Manager, no reporting chain.
+4. **The staff phone directory.** `BA phone` is tokenised, so the extract does
+   not unblock lane 3's identity resolution. Still on the critical path.
+
+**Then:** which `to_org_id` values are in the pilot's scope (there are 730 in
+the extract), base URLs and environments, auth scheme, endpoint contracts, rate
+limits, data-handling terms, and open decision 3 — whether a farmer call may
+ever create a real booking or only ever a lead.
+
+**Raise proactively:** the extract's coordinates are precise to seven or more
+decimal places for tens of thousands of farms, alongside ward-level admin data.
+Tokenised names do not make that anonymous. Confirm handling terms before it is
+copied anywhere, and keep it out of the repository, RAG, and prompts.
 
 **Watch for:** half this lane is a relationship, not code. It needs someone who
 will chase a partner weekly.
@@ -173,12 +204,15 @@ Where two lanes touch, agree on the interface before either writes code.
 | Session identity | 3, 4 | Lane 3 puts the resolved persona on the session; lane 4 reads scope from there instead of from tool arguments. |
 | Staff directory | 3, 5 | Lane 5 sources it, lane 3 consumes it, synthetic hubs stand in until it lands. |
 | Farmer lead visibility | 4, 6 | A farmer request must surface both in the Booking Agent briefing and in the dashboard. |
+| Partner data handling | 4, 5, 6 | The Hello Tractor extract stays out of the repository, RAG and prompts. Profile it outside the tree; only derived aggregates come back in. |
 
 ## Critical path
 
 1. Clean `main`.
-2. CINECA quota request (lane 1) and staff directory request (lane 5) — both
-   have external lead time and should go out in week one.
+2. CINECA quota request (lane 1) and the four partner questions including the
+   staff directory (lane 5) — all have external lead time and should go out in
+   week one. Acreage is the one to press hardest: without an answer, the pooled
+   ward demand mechanic has no data behind it.
 3. AT versus SIP decision (lane 3) — determines lanes 2 and 3 for the rest of
    the pilot.
 4. Identity resolution and the tool-schema change (lanes 3 and 4, together) —

@@ -18,7 +18,7 @@ browser :3000  ──►  Next.js proxy  ──►  FastAPI :8000  ──►  /m
 | Python | 3.11+ | backend (`voicera_backend`) |
 | Node.js | **≥ 20.9** | frontend is Next 16 and **rejects Node 18**. `nvm use 22` if you have nvm. |
 | ffmpeg | any | audio decoding in the web-agent channel |
-| A Monarch API key | — | from the Africa Compute Fund platform; drawn against a prepaid balance |
+| A Monarch API key | - | from the Africa Compute Fund platform; drawn against a prepaid balance |
 
 ## 1. Infrastructure (Docker)
 
@@ -33,7 +33,7 @@ Mongo runs **without authentication** here (simplest for local dev). MinIO
 console: <http://localhost:9001> (`minioadmin` / `minioadmin`).
 
 > The repo's `voicera_backend/docker-compose.yml` instead runs Mongo with
-> `admin` / `admin123` — if you use that, set `MONGODB_USER` / `MONGODB_PASSWORD`
+> `admin` / `admin123` - if you use that, set `MONGODB_USER` / `MONGODB_PASSWORD`
 > in the backend `.env` to match.
 
 ## 2. Backend (`voicera_backend`)
@@ -47,7 +47,7 @@ pip install -r requirements.txt
 Create `voicera_backend/.env` (gitignored):
 
 ```bash
-# Mongo — no-auth local container
+# Mongo - no-auth local container
 MONGODB_HOST=localhost
 MONGODB_PORT=27017
 MONGODB_USER=
@@ -129,7 +129,7 @@ curl -sS http://localhost:8000/api/v1/users/login \
 ```
 
 Then either **build an agent in the dashboard** (Agents → Create New Agent), or
-seed the **Hello Tractor MVP** agent — that one needs an OpenAI key first:
+seed the **Hello Tractor MVP** agent - that one needs an OpenAI key first:
 
 ```bash
 # add the org's OpenAI key: dashboard → Integrations → OpenAI
@@ -138,7 +138,7 @@ python -m scripts.seed_hello_tractor_mvp --org-id <your_org_id>
 ```
 
 Without an OpenAI key the agent still runs, in **echo mode** (ASR → repeats you
-→ TTS) — enough to exercise the Monarch speech path.
+→ TTS) - enough to exercise the Monarch speech path.
 
 ## 5. Use it
 
@@ -168,7 +168,7 @@ docker rm -f voicera_mongo voicera_minio        # also wipes the DB
 ## Switching speech backend to Modal (contingency)
 
 Point `MSINGI_STT_URL` / `MSINGI_TTS_URL` at the Modal GPU endpoints instead of
-`.../msingi` and deploy `modal_speech_to_speech.py` — see
+`.../msingi` and deploy `modal_speech_to_speech.py` - see
 [MODAL_DEPLOYMENT.md](MODAL_DEPLOYMENT.md). Everything else is unchanged.
 
 ## Troubleshooting
@@ -176,8 +176,8 @@ Point `MSINGI_STT_URL` / `MSINGI_TTS_URL` at the Modal GPU endpoints instead of
 | Symptom | Fix |
 |---|---|
 | `Node.js version ">=20.9.0" is required` | `nvm use 22` (or install Node 20+) before `npm run dev` |
-| `/msingi/*` returns 502 for ~60 s then works | Monarch cold start — the edge times out at 60 s; retry, or hit `/msingi/health` first to warm it |
-| `429 Rate exceeded` from `/msingi` | Monarch throttle — wait ~60 s |
+| `/msingi/*` returns 502 for ~60 s then works | Monarch cold start - the edge times out at 60 s; retry, or hit `/msingi/health` first to warm it |
+| `429 Rate exceeded` from `/msingi` | Monarch throttle - wait ~60 s |
 | backend won't start, `ModuleNotFoundError` | `pip install -r voicera_backend/requirements.txt` in the active env |
 | dashboard loads but no agents | log in first (localStorage token); agents are per-org |
-| `pymongo`/auth errors | Mongo container has auth but `.env` doesn't (or vice-versa) — make them match |
+| `pymongo`/auth errors | Mongo container has auth but `.env` doesn't (or vice-versa) - make them match |

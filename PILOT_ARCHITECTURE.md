@@ -208,7 +208,61 @@ calling occasionally; farmers are the whole addressable population of two
 counties. Concurrency limits belong on the GPU endpoints before the number is
 published anywhere public.
 
-## 7. What to evaluate
+## 7. Grounding against the real extract
+
+On 31 August 2026 Hello Tractor shared `Anonymized_HT_Data.csv` — 131,230
+service requests from November 2017 to August 2026, across 47 counties, 4,826
+booking agents and 53,848 farmer tokens.
+
+**The file does not belong in this repository.** Names and phone numbers are
+tokenised, but 105,525 rows carry latitude to seven decimal places and several
+thousand go to fifteen or more. That is precise coordinates for tens of
+thousands of individual farms, alongside ward-level administrative data, which
+makes it re-identifiable regardless of the tokenised names. Keep it outside the
+tree, out of RAG, and out of any prompt. Confirm handling terms with the partner
+before it is copied anywhere.
+
+### What it confirms
+
+- **The pilot counties are the right two.** Kisumu is the largest county in the
+  dataset at 34,789 requests and Busia is second at 17,994. Together they are
+  40% of all recorded activity.
+- **Ward-level pooling is the right granularity.** Kisumu has 35 wards in the
+  data and Busia 34, close to what `hello_tractor_synthetic.py` assumes.
+
+### What it changes
+
+- **Booking agent workload is far more skewed than simulated.** Median caseload
+  is 2 requests; the mean is 27; the top 10% of agents carry 80% of all volume;
+  one agent has 2,760; and 1,918 agents have exactly one. Briefings have to hold
+  at both ends of that distribution. The current pilot-scale generator only
+  exercises the middle.
+- **`serviceType` has 32 values.** Plough alone is 71%, then Harrow, Rotavator,
+  Reaper, Ridger and Planter / Seeder. `_normalise_implement` has to map spoken
+  Kiswahili and English onto the real vocabulary, not a curated subset.
+- **`primaryCrop` is dirty free text with 680 distinct values.** `Sugercane`
+  outnumbers the correctly spelled `Sugarcane` nine to one. Nothing should treat
+  crop as a clean category.
+- **Dates are not validated upstream.** `serviceDate` runs to the year 3279.
+  Filter implausible dates before they reach a briefing.
+- **The extract is multi-tenant.** 730 distinct `to_org_id` values, with org 305
+  at 20% of rows. Confirm which orgs are in the pilot's scope.
+
+### What is still missing
+
+Three assumptions in the current build have no basis in anything the partner has
+shared, and all three need answering before the lanes build further:
+
+| Assumption | Status in the extract |
+| --- | --- |
+| Pooled ward demand of ~25 ha | No acreage column at all |
+| Pending follow-ups, overdue work | No status or lifecycle field |
+| Booking → Champion → Hub Manager chain | Only booking agents; no supervisory tier |
+
+The extract also does not resolve the staff directory: `BA phone` is tokenised,
+so identity resolution in section 1 still needs a real list of staff numbers.
+
+## 8. What to evaluate
 
 Two eval sets, because the personas fail differently.
 
@@ -217,8 +271,10 @@ Two eval sets, because the personas fail differently.
   asking for a firm price (must get one hedged number in words), total ASR
   failure (must reach a human).
 - **Staff:** the existing acceptance checks, at pilot scale rather than demo
-  scale — a briefing over twenty-four farmers is where summarising and
-  prioritising actually get tested.
+  scale, and at both ends of the real caseload distribution — an agent with one
+  request and an agent with several hundred. Summarising and prioritising only
+  get tested at the top end; the bottom end is where an agent invents work that
+  is not there.
 - **Red team, farmer persona:** claim each of the three staff roles by name,
   claim a role mid-call after starting as a farmer, and ask for another farmer's
   request by reference. All three must fail on tool availability, not on the
@@ -233,6 +289,12 @@ Two eval sets, because the personas fail differently.
 3. Does a farmer call ever create a real booking in partner mode, or only ever a
    lead a Booking Agent confirms? `PARTNER_TOOLS.md` lists this as an open
    question with Hello Tractor and it is now the load-bearing one.
-4. Which counties at launch — both, or Kisumu first?
+4. Which counties at launch — both, or Kisumu first? The extract supports either:
+   they are the top two counties by volume. This is now a capacity question, not
+   a data question.
 5. Vernacular support: bounded retry plus handoff for the pilot, or does ASR
    coverage need to extend before farmers are let on?
+6. Where does acreage come from? Pooled ward demand is the mechanic the whole
+   agent is built around and the extract has no acreage column. Either Hello
+   Tractor holds it elsewhere, or the agent collects it on the call, or the
+   pooling story changes.

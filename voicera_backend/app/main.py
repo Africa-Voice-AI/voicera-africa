@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.database import connect_to_mongo, close_mongo_connection
-from app.routers import users, agents, meetings, campaigns, audience, call_recordings, phone_numbers, vobiz, analytics, integrations, members, knowledge, rag, web_agent, agent_tools
+from app.routers import users, agents, meetings, campaigns, audience, call_recordings, phone_numbers, vobiz, analytics, integrations, members, knowledge, rag, web_agent, agent_tools, monarch_shim
 import logging
 
 # Configure logging
@@ -49,6 +49,9 @@ app.include_router(knowledge.router, prefix=settings.API_V1_PREFIX)
 app.include_router(rag.router, prefix=settings.API_V1_PREFIX)
 app.include_router(web_agent.router, prefix=settings.API_V1_PREFIX)
 app.include_router(agent_tools.router, prefix=settings.API_V1_PREFIX)
+# Monarch speech shim — the Msingi speech contract at /msingi/* (no /api/v1
+# prefix), so MSINGI_STT_URL / MSINGI_TTS_URL can point at this backend.
+app.include_router(monarch_shim.router)
 
 @app.on_event("startup")
 async def startup_event():

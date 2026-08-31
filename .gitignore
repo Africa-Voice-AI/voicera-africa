@@ -26,3 +26,6 @@ build/
 .claude/
 voice_2_voice_server/at_harness.py
 voice_2_voice_server/storage/at_audio/
+
+# Local test dataset (real anonymized HT data — keep out of git)
+Anonymized_HT_Data.csv

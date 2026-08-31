@@ -32,8 +32,10 @@ dashboard.
 
 | Doc | Covers |
 |---|---|
+| [RUNNING_LOCALLY.md](RUNNING_LOCALLY.md) | Verified local dev setup (backend + frontend on host, Mongo/MinIO in Docker, Monarch speech) |
 | [WEB_AGENT_API.md](WEB_AGENT_API.md) | HTTP API to converse with agents (streaming NDJSON, chat, voice, TTS) |
-| [MODAL_DEPLOYMENT.md](MODAL_DEPLOYMENT.md) | GPU speech services on Modal: deploy, voices, secrets, telephony wire-up |
+| [MONARCH_SETUP.md](MONARCH_SETUP.md) | Primary speech backend: hosted Sauti on Monarch via the `/msingi` shim |
+| [MODAL_DEPLOYMENT.md](MODAL_DEPLOYMENT.md) | Contingency speech backend: GPU speech services on Modal |
 | [render.yaml](render.yaml) | Render blueprint + the env vars each service needs (comments inside) |
 | [VOIP_SETUP.md](VOIP_SETUP.md) | Legacy VoIP/Vobiz setup |
 | This file | Local development, Docker services, Makefile |

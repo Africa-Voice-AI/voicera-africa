@@ -1,5 +1,12 @@
 # Modal Deployment — Swahili Speech-to-Speech Demo
 
+> **Contingency path.** The primary speech backend is now Monarch's hosted Sauti
+> model via the `/msingi` shim — see [MONARCH_SETUP.md](MONARCH_SETUP.md). This
+> Modal deployment stays as the fallback, switched to manually if Monarch has
+> issues. It's a **split** fallback, not one URL swap — see
+> ["ASR now on jackline-mboya/sauti-v2"](#asr-now-on-jackline-mboyasauti-v2-authenticated)
+> below for exactly which URL covers which of ASR/TTS and why.
+
 Runs the VoicERA Swahili voice stack on [Modal](https://modal.com) GPUs so a complete
 speech-to-speech demo (ASR → LLM → TTS) works from any browser, with the LLM supplied
 by an OpenAI-compatible API key. No local GPU or telephony account is required.

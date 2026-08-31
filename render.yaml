@@ -49,11 +49,17 @@ services:
         value: "False"
       - key: FRONTEND_URL
         sync: false
-      # Sauti speech services on Modal GPUs (used by the web voice channel)
+      # Speech backend. Default: Monarch's hosted Sauti model via the built-in
+      # /msingi shim — set MSINGI_STT_URL and MSINGI_TTS_URL to
+      # https://<this-backend-host>/msingi and set MONARCH_API_KEY below.
+      # Contingency: point them at the Modal GPU endpoints instead
+      # (https://<workspace>--voicera-s2s-sautiasr-web.modal.run etc.).
       - key: MSINGI_STT_URL
-        value: https://korir--voicera-s2s-sautiasr-web.modal.run
+        sync: false
       - key: MSINGI_TTS_URL
-        value: https://korir--voicera-s2s-sautitts-web.modal.run
+        sync: false
+      - key: MONARCH_API_KEY
+        sync: false
       # Optional accelerated Nano-vLLM VoxCPM endpoint on Modal.
       - key: NANOVLLM_VOXCPM_URL
         sync: false
@@ -98,11 +104,13 @@ services:
         sync: false
       - key: JOHNAIC_WEBSOCKET_URL
         sync: false
-      # Msingi speech services on Modal GPUs
+      # Speech backend — same value as voicera-backend's MSINGI_*_URL.
+      # Default: https://<voicera-backend-host>/msingi (Monarch shim).
+      # Contingency: the Modal GPU endpoints.
       - key: MSINGI_STT_URL
-        value: https://korir--voicera-s2s-sautiasr-web.modal.run
+        sync: false
       - key: MSINGI_TTS_URL
-        value: https://korir--voicera-s2s-sautitts-web.modal.run
+        sync: false
       # Optional accelerated Nano-vLLM VoxCPM endpoint on Modal.
       - key: NANOVLLM_VOXCPM_URL
         sync: false

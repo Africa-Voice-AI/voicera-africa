@@ -54,6 +54,24 @@ class Settings:
     # NanoVLLMVoxCPM TTS provider, web voice uses its raw PCM stream.
     NANOVLLM_VOXCPM_URL: str = os.getenv("NANOVLLM_VOXCPM_URL", "")
 
+    # Monarch (Africa Compute Fund) — hosts the Sauti ASR/TTS "sauti" model.
+    # The /msingi/* shim router (app.routers.monarch_shim) translates the
+    # internal Msingi speech contract to Monarch's API, so MSINGI_STT_URL /
+    # MSINGI_TTS_URL can be pointed at "https://<this-backend>/msingi".
+    MONARCH_API_KEY: str = os.getenv("MONARCH_API_KEY", "")
+    MONARCH_BASE_URL: str = os.getenv("MONARCH_BASE_URL", "https://app.africacomputefund.com")
+    MONARCH_MODEL: str = os.getenv("MONARCH_MODEL", "sauti")
+    MONARCH_DEFAULT_VOICE: str = os.getenv("MONARCH_DEFAULT_VOICE", "voc_sauti_female")
+    MONARCH_TTS_LANGUAGE: str = os.getenv("MONARCH_TTS_LANGUAGE", "sw")
+    MONARCH_STT_SAMPLE_RATE: int = int(os.getenv("MONARCH_STT_SAMPLE_RATE", "16000"))
+    MONARCH_TIMEOUT_S: float = float(os.getenv("MONARCH_TIMEOUT_S", "120"))
+    # Monarch's edge cuts connections at ~60 s and Sauti's cold start is longer,
+    # so the first calls after a scale-down return 502/timeout while a worker
+    # spins up. Retry transient failures: a few times on a live request, more on
+    # the background warm ping.
+    MONARCH_RETRIES: int = int(os.getenv("MONARCH_RETRIES", "3"))
+    MONARCH_WARM_RETRIES: int = int(os.getenv("MONARCH_WARM_RETRIES", "10"))
+
     # Realtime (streaming) speech-to-speech pipeline — isolated clone of the
     # hf-sts-test s2s-pipeline-voxcpm-sft Modal app, deployed under the app
     # name "s2s-pipeline-voxcpm-sft-voicera" so it never collides with the

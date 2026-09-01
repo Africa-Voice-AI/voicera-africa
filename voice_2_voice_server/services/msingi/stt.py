@@ -51,6 +51,8 @@ class IndicConformerRESTSTTService(STTService):
             raise ValueError("MSINGI_STT_URL or INDIC_STT_SERVER_URL environment variable not set")
         
         self._server_url = server_url.rstrip('/') + "/transcribe"
+        api_key = os.getenv("MSINGI_SPEECH_API_KEY")
+        self._headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
         self._language_id = language_id
         self._sample_rate = sample_rate
         self._input_sample_rate = input_sample_rate
@@ -80,6 +82,7 @@ class IndicConformerRESTSTTService(STTService):
             async with self._session.post(
                 self._server_url,
                 json={"audio_b64": audio_b64, "language_id": self._language_id},
+                headers=self._headers,
                 timeout=aiohttp.ClientTimeout(total=10)
             ) as response:
                 if response.status == 200:

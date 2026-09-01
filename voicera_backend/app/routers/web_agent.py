@@ -178,10 +178,19 @@ def _decode_to_pcm16k_b64(audio_bytes: bytes) -> str:
         _os.unlink(src)
 
 
+def _msingi_headers() -> Dict[str, str]:
+    if not settings.MSINGI_SPEECH_API_KEY:
+        return {}
+    return {"Authorization": f"Bearer {settings.MSINGI_SPEECH_API_KEY}"}
+
+
 def _transcribe(audio_b64: str, language_id: str = "sw") -> str:
     url = settings.MSINGI_STT_URL.rstrip("/") + "/transcribe"
     response = requests.post(
-        url, json={"audio_b64": audio_b64, "language_id": language_id}, timeout=300
+        url,
+        json={"audio_b64": audio_b64, "language_id": language_id},
+        headers=_msingi_headers(),
+        timeout=300,
     )
     response.raise_for_status()
     return (response.json().get("text") or "").strip()
@@ -412,7 +421,10 @@ def _llm_reply(
     try:
         from openai import OpenAI
 
-        client = OpenAI(api_key=api_key)
+        # Explicit timeout: the SDK default is 600s, which would leave a
+        # stalled turn hanging in "Inafikiria..." for ten minutes with the
+        # streaming reader never reaching `done` on the frontend.
+        client = OpenAI(api_key=api_key, timeout=30.0)
         reply = _completion_with_tools(client, config, _messages_for_turn(config, history, transcript))
         # If the cap was still hit, never speak a half-sentence: trim to the
         # last complete sentence boundary.
@@ -451,7 +463,7 @@ def _synthesize(config: Dict[str, Any], text: str) -> Optional[str]:
         "speaker": tts_config.get("speaker") or "default",
         "description": tts_config.get("description") or "A clear, natural Swahili voice.",
     }
-    response = requests.post(url, json=payload, timeout=600)
+    response = requests.post(url, json=payload, headers=_msingi_headers(), timeout=600)
     response.raise_for_status()
     if not response.content:
         return None
@@ -498,6 +510,7 @@ def _iter_tts_pcm(config: Dict[str, Any], text: str):
             "speaker": tts_config.get("speaker") or "default",
             "description": tts_config.get("description") or "A clear, natural Swahili voice.",
         },
+        headers=_msingi_headers(),
         stream=True,
         timeout=120,
     )
@@ -719,7 +732,10 @@ def stream_turn(agent_id: str, request: StreamRequest):
             try:
                 from openai import OpenAI
 
-                client = OpenAI(api_key=api_key)
+                # Explicit timeout: the SDK default is 600s, which would leave a
+                # stalled turn hanging in "Inafikiria..." for ten minutes with the
+                # streaming reader never reaching `done` on the frontend.
+                client = OpenAI(api_key=api_key, timeout=30.0)
                 sentence_buf = ""
                 tools = build_openai_tools(config)
                 if tools:
@@ -881,14 +897,14 @@ def warmup(background_tasks: BackgroundTasks) -> Dict[str, Any]:
     """Fire-and-forget pings that wake the GPU speech containers, so the
     first spoken turn doesn't pay the cold-start. Called when a chat opens."""
 
-    def _ping(url: str) -> None:
+    def _ping(url: str, headers: Optional[Dict[str, str]] = None) -> None:
         try:
-            requests.get(url.rstrip("/") + "/health", timeout=300)
+            requests.get(url.rstrip("/") + "/health", headers=headers or {}, timeout=300)
         except Exception:
             pass
 
-    background_tasks.add_task(_ping, settings.MSINGI_STT_URL)
-    background_tasks.add_task(_ping, settings.MSINGI_TTS_URL)
+    background_tasks.add_task(_ping, settings.MSINGI_STT_URL, _msingi_headers())
+    background_tasks.add_task(_ping, settings.MSINGI_TTS_URL, _msingi_headers())
     if settings.NANOVLLM_VOXCPM_URL:
         background_tasks.add_task(_ping, settings.NANOVLLM_VOXCPM_URL)
     realtime = urlsplit(settings.REALTIME_WSS_URL)

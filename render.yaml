@@ -49,11 +49,23 @@ services:
         value: "False"
       - key: FRONTEND_URL
         sync: false
-      # Sauti speech services on Modal GPUs (used by the web voice channel)
+      # Speech backend. Default: Monarch's hosted Sauti model via the built-in
+      # /msingi shim — set MSINGI_STT_URL and MSINGI_TTS_URL to
+      # https://<this-backend-host>/msingi and set MONARCH_API_KEY below.
+      # Contingency (switch manually if Monarch has issues — see
+      # MODAL_DEPLOYMENT.md): MSINGI_STT_URL ->
+      # https://jackline-mboya--sauti-v2-sautiasr-web.modal.run (needs
+      # MSINGI_SPEECH_API_KEY, bearer-authenticated); MSINGI_TTS_URL ->
+      # https://korir--voicera-s2s-sautitts-web.modal.run (no credentials —
+      # jackline-mboya's TTS has no /tts/stream route, so it can't cover TTS).
       - key: MSINGI_STT_URL
-        value: https://korir--voicera-s2s-sautiasr-web.modal.run
+        sync: false
       - key: MSINGI_TTS_URL
-        value: https://korir--voicera-s2s-sautitts-web.modal.run
+        sync: false
+      - key: MONARCH_API_KEY
+        sync: false
+      - key: MSINGI_SPEECH_API_KEY
+        sync: false
       # Optional accelerated Nano-vLLM VoxCPM endpoint on Modal.
       - key: NANOVLLM_VOXCPM_URL
         sync: false
@@ -98,11 +110,18 @@ services:
         sync: false
       - key: JOHNAIC_WEBSOCKET_URL
         sync: false
-      # Msingi speech services on Modal GPUs
+      # Speech backend — same value as voicera-backend's MSINGI_*_URL.
+      # Default: https://<voicera-backend-host>/msingi (Monarch shim, via the
+      # backend — this service never calls Monarch directly, so no
+      # MONARCH_API_KEY here). Contingency (see MODAL_DEPLOYMENT.md):
+      # MSINGI_STT_URL -> jackline-mboya/sauti-v2 (needs MSINGI_SPEECH_API_KEY);
+      # MSINGI_TTS_URL -> korir/voicera-s2s (no credentials).
       - key: MSINGI_STT_URL
-        value: https://korir--voicera-s2s-sautiasr-web.modal.run
+        sync: false
       - key: MSINGI_TTS_URL
-        value: https://korir--voicera-s2s-sautitts-web.modal.run
+        sync: false
+      - key: MSINGI_SPEECH_API_KEY
+        sync: false
       # Optional accelerated Nano-vLLM VoxCPM endpoint on Modal.
       - key: NANOVLLM_VOXCPM_URL
         sync: false

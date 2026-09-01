@@ -37,6 +37,7 @@ dashboard.
 | [MONARCH_SETUP.md](MONARCH_SETUP.md) | Primary speech backend: hosted Sauti on Monarch via the `/msingi` shim |
 | [MODAL_DEPLOYMENT.md](MODAL_DEPLOYMENT.md) | Contingency speech backend: GPU speech services on Modal |
 | [render.yaml](render.yaml) | Render blueprint + the env vars each service needs (comments inside) |
+| [TEAM_ACCESS.md](TEAM_ACCESS.md) | Giving teammates scoped MongoDB Atlas access without exposing provider keys |
 | [VOIP_SETUP.md](VOIP_SETUP.md) | Legacy VoIP/Vobiz setup |
 | This file | Local development, Docker services, Makefile |
 

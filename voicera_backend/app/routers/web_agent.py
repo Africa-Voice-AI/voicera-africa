@@ -37,6 +37,43 @@ DEFAULT_LLM_MODEL = "gpt-4o-mini"
 DEFAULT_MAX_TOKENS = 220
 MAX_TOOL_ROUNDS = 3
 
+# Yielded by the streaming tool loop the instant the model commits to a tool
+# call, which is the only moment the channel can know a silence is coming. It
+# travels through the same generator as the text deltas because the consumer is
+# blocked on that generator and cannot poll anything else.
+TOOL_CALL_STARTED = object()
+
+# A tool turn is ASR, then a full LLM round that produces no speakable text,
+# then the tool, then a second round before the first word. PILOT_ARCHITECTURE.md
+# section 4 item 3: acknowledge immediately so the caller hears the line is
+# alive while the pipeline runs. Kept to three words - it has to finish before
+# the real answer is ready, or it delays what it was meant to cover.
+TOOL_ACK_TEXT = {
+    "sw": "Ngoja kidogo nikuangalie.",
+    "en": "Let me check that.",
+}
+
+# Kiswahili markers common enough to appear in a short spoken turn. The agent's
+# language rule is mirroring, so the acknowledgement has to match the caller too
+# - an English caller answered in Kiswahili is a failure the docs measured. A
+# code-switched turn scores as Kiswahili, which matches the mixed-in-mixed-out
+# rule. Latin-script and lowercase, so casefold is enough.
+_SWAHILI_MARKERS = frozenset(
+    """
+    na ya wa kwa ni si za la cha vya kuna nina una ana tuna wana
+    nataka unataka anataka tunahitaji nahitaji unahitaji
+    habari asante sawa ndio hapana tafadhali samahani karibu pole
+    trekta shamba ekari mkulima kulima kupanda kuvuna bei gani lini wapi nani
+    leo kesho jana wiki mwezi mwaka sasa bado tena kidogo
+    nini vipi mimi wewe yeye sisi ninyi wao hii hiyo hili
+    """.split()
+)
+
+# Synthesized acknowledgements, keyed by (voice, text). Two phrases per voice,
+# so this is bounded by the number of configured voices. Reused across turns
+# because paying TTS for the filler would spend the latency it exists to hide.
+_ACK_CACHE: Dict[tuple, List[tuple]] = {}
+
 
 class ConverseRequest(BaseModel):
     audio_b64: str = Field(..., description="audio, base64")
@@ -283,6 +320,38 @@ def _trim_to_sentence(text: str) -> str:
     return stripped[: cut + 1]
 
 
+def _prerender_acks(config: Dict[str, Any]) -> None:
+    """Fill the acknowledgement cache for this agent's voice.
+
+    Called in the background when the UI opens a session, so the first tool
+    turn does not pay synthesis for the clip that exists to hide latency.
+    Failures are silent: a cache miss costs a slower first filler, and raising
+    here would break opening the agent.
+    """
+    voice = (config.get("tts_model") or {}).get("speaker") or "default"
+    for text in TOOL_ACK_TEXT.values():
+        if (voice, text) in _ACK_CACHE:
+            continue
+        try:
+            frames = list(_iter_tts_pcm(config, text))
+        except Exception:
+            continue
+        if frames:
+            _ACK_CACHE[(voice, text)] = frames
+
+
+def _ack_language(transcript: str) -> str:
+    """Pick the acknowledgement's language from what the caller just said.
+
+    A heuristic, deliberately: the alternative is another model round, which
+    costs the latency this exists to hide. It only ever chooses between two
+    fixed phrases, so a wrong guess is one mismatched filler word, not a
+    mismatched answer - the reply itself is still the model's own mirroring.
+    """
+    words = re.findall(r"[a-z']+", transcript.casefold())
+    return "sw" if any(word in _SWAHILI_MARKERS for word in words) else "en"
+
+
 def _tool_call_message(tool_calls: Any, content: Optional[str]) -> Dict[str, Any]:
     return {
         "role": "assistant",
@@ -355,8 +424,12 @@ def _stream_completion_with_tools(
     config: Dict[str, Any],
     messages: List[Dict[str, Any]],
     state: Optional[Dict[str, Any]] = None,
-) -> Iterator[str]:
+) -> Iterator[Any]:
     """Stream text while still supporting one or more OpenAI tool-call rounds.
+
+    Yields text deltas as strings, plus the ``TOOL_CALL_STARTED`` sentinel once
+    per turn when the model first commits to calling a tool. Consumers that only
+    want text should skip anything that is not a ``str``.
 
     ``state`` carries out-of-band facts about the stream that cannot travel as
     text deltas - currently only whether the reply hit the token cap, which the
@@ -364,6 +437,7 @@ def _stream_completion_with_tools(
     """
     model, max_tokens, temperature = _llm_settings(config)
     tools = build_openai_tools(config)
+    announced = False
 
     for tool_round in range(MAX_TOOL_ROUNDS + 1):
         stream = client.chat.completions.create(
@@ -387,6 +461,12 @@ def _stream_completion_with_tools(
                 content_parts.append(delta.content)
                 yield delta.content
             for call in delta.tool_calls or []:
+                # Fires on the first fragment, long before the arguments JSON
+                # has finished streaming. Once per turn: a second "let me check"
+                # in the middle of an answer sounds broken, not attentive.
+                if not announced and not content_parts:
+                    announced = True
+                    yield TOOL_CALL_STARTED
                 entry = calls.setdefault(
                     call.index,
                     {
@@ -552,10 +632,12 @@ def _iter_tts_pcm(config: Dict[str, Any], text: str):
 
 
 @router.get("/{agent_id}")
-def get_web_agent(agent_id: str) -> Dict[str, Any]:
+def get_web_agent(agent_id: str, background_tasks: BackgroundTasks) -> Dict[str, Any]:
     """Public metadata for initializing the web voice UI."""
     config = _agent_config(agent_id)
     org_id = config.get("org_id")
+    if build_openai_tools(config):
+        background_tasks.add_task(_prerender_acks, config)
     return {
         "agent_id": agent_id,
         "agent_type": config.get("agent_type"),
@@ -716,6 +798,32 @@ def stream_turn(agent_id: str, request: StreamRequest):
             audio_jobs.append(events)
             executor.submit(synth)
 
+        def acknowledge() -> None:
+            """Speak a short filler while a tool round runs.
+
+            Only from cache. Synthesizing here would not help: the tool round
+            runs inside the delta generator, so this loop is blocked and cannot
+            drain a queue that fills while it waits - the audio would arrive at
+            the same moment the real answer does, having delayed it. A cached
+            clip goes into the queue whole and is emitted before we block.
+
+            The cache is filled by `_prerender_acks` when the UI opens the
+            session, which is seconds before anyone speaks. A miss means that
+            failed, so this turn simply goes without.
+            """
+            if not request.speak or audio_jobs:
+                return
+            text = TOOL_ACK_TEXT[_ack_language(transcript)]
+            voice = (config.get("tts_model") or {}).get("speaker") or "default"
+            frames = _ACK_CACHE.get((voice, text))
+            if not frames:
+                return
+            events: queue.Queue = queue.Queue()
+            for frame in frames:
+                events.put(frame)
+            events.put(None)
+            audio_jobs.append(events)
+
         def ready_events(block: bool):
             """Forward TTS PCM as it is generated, preserving sentence order."""
             nonlocal emitted, first_audio_s, tts_error
@@ -799,6 +907,13 @@ def stream_turn(agent_id: str, request: StreamRequest):
                     deltas = plain_deltas()
                 llm_used = True
                 for delta in deltas:
+                    if delta is TOOL_CALL_STARTED:
+                        # The model has committed to a tool. Nothing speakable
+                        # will arrive until the round after next, so fill the
+                        # gap now rather than leaving the caller on a dead line.
+                        acknowledge()
+                        yield from ready_events(block=False)
+                        continue
                     reply += delta
                     sentence_buf += delta
                     yield ev({"type": "delta", "text": delta})

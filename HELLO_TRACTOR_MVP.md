@@ -264,6 +264,15 @@ latency contributors. Voicera pipelines the first completed clause into TTS and
 plays PCM chunks through one Web Audio timeline so audio begins early without a
 new player (and a gap) for every chunk.
 
+A turn that calls a tool has no first clause to pipeline: the model spends an
+entire round emitting tool calls, waits for the tool, and only starts speakable
+text in the round after. The agent now acknowledges that gap out loud - a short
+cached clip, in the caller's language, played the moment the model commits to a
+tool call. The clips are pre-rendered in both languages when the session opens;
+if that pre-render failed the turn simply goes without one, because synthesizing
+mid-turn would deliver the filler at the same moment as the answer it was meant
+to cover.
+
 Set `NANOVLLM_VOXCPM_URL` in both the backend and voice-server deployment, then
 set the agent's `tts_model.name` to `NanoVLLMVoxCPM`. The Modal service
 pre-encodes the existing `sauti-demo-assets/reference.wav` once at startup, so

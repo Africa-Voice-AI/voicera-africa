@@ -177,6 +177,14 @@ In increasing order of cost:
    farmer explaining their land. Staff are terse; farmers are not.
 3. **Acknowledge immediately.** Return a short pre-generated clip before the
    answer, so the caller hears the line is alive while the pipeline runs.
+   *Done for the browser channel*, where the same gap exists for a different
+   reason: a tool turn spends a whole LLM round producing no speakable text,
+   then the tool, then a second round before the first word. The streaming
+   loop now emits a sentinel the moment the model commits to a tool call, and
+   the channel plays a cached clip - `TOOL_ACK_TEXT`, pre-rendered in both
+   languages when the session opens. Measured against a simulated turn
+   (0.9 s per LLM round, 1.2 s tool): first audio 3.27 s to 0.90 s. The phone
+   channel needs the same clips wired into its Play loop.
 4. **Cache the templated turns.** Farmer conversations are far more repetitive
    than staff ones — greeting, which county, which ward, how many acres, which
    implement, which date, confirm. Pre-render those in both languages and the

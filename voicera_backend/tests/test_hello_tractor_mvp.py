@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import unittest
@@ -11,7 +12,11 @@ from unittest.mock import patch
 import numpy as np
 from fastapi import BackgroundTasks
 
+from app.routers import web_agent
 from app.routers.web_agent import (
+    TOOL_ACK_TEXT,
+    TOOL_CALL_STARTED,
+    _ack_language,
     _iter_tts_pcm,
     _messages_for_turn,
     _stream_completion_with_tools,
@@ -682,7 +687,9 @@ class HelloTractorMvpTests(unittest.TestCase):
         ) as execute:
             deltas = list(_stream_completion_with_tools(client, config, messages))
 
-        self.assertEqual(deltas, ["Available."])
+        # The sentinel comes first and only once: the channel needs to know a
+        # silence is starting before the arguments have finished streaming.
+        self.assertEqual(deltas, [TOOL_CALL_STARTED, "Available."])
         self.assertEqual(execute.call_args.args[1], "check_tractor_availability")
         self.assertEqual(execute.call_args.args[2]["county"], "Nakuru")
         self.assertEqual(messages[-1]["role"], "tool")
@@ -1021,6 +1028,235 @@ class HelloTractorMvpTests(unittest.TestCase):
 
         self.assertTrue(state["truncated"])
         self.assertEqual("".join(deltas), "Ni elfu tatu. Unahitaji")
+
+
+    # --- the tool-turn acknowledgement -----------------------------------------
+
+    def test_acknowledgement_mirrors_the_callers_language(self) -> None:
+        # The agent's language rule is mirroring, and answering an English
+        # caller in Kiswahili is a measured failure. The filler has to follow it.
+        for transcript, expected in (
+            ("So how much for plowing three acres in Kisumu?", "en"),
+            ("Mnaleta trekta Busia wiki ijayo?", "sw"),
+            ("Nataka tractor ya plowing next week", "sw"),
+            ("What is my worklist today", "en"),
+            ("Habari, my name is Akinyi", "sw"),
+        ):
+            with self.subTest(transcript=transcript):
+                self.assertEqual(_ack_language(transcript), expected)
+
+    def test_acknowledgement_is_short_enough_to_finish_first(self) -> None:
+        # It has to be over before the real answer arrives, or it delays the
+        # thing it was meant to cover.
+        for language, text in TOOL_ACK_TEXT.items():
+            with self.subTest(language=language):
+                self.assertLessEqual(len(text.split()), 4)
+
+    def test_the_stream_announces_a_tool_call_only_once_per_turn(self) -> None:
+        def tool_chunk(name, arguments, index=0, call_id=None):
+            return SimpleNamespace(
+                choices=[
+                    SimpleNamespace(
+                        delta=SimpleNamespace(
+                            content=None,
+                            tool_calls=[
+                                SimpleNamespace(
+                                    index=index,
+                                    id=call_id,
+                                    function=SimpleNamespace(
+                                        name=name, arguments=arguments
+                                    ),
+                                )
+                            ],
+                        ),
+                        finish_reason=None,
+                    )
+                ]
+            )
+
+        def text_chunk(text):
+            return SimpleNamespace(
+                choices=[
+                    SimpleNamespace(
+                        delta=SimpleNamespace(content=text, tool_calls=None),
+                        finish_reason=None,
+                    )
+                ]
+            )
+
+        rounds = iter(
+            [
+                # Two tool calls, streamed across several fragments each.
+                [
+                    tool_chunk("get_dispatch_", '{"service_', call_id="call-1"),
+                    tool_chunk("schedule", 'date":"2026-09-02"}'),
+                    tool_chunk("check_request_", '{"refer', index=1, call_id="call-2"),
+                    tool_chunk("status", 'ence":"HT-DEMO-1"}', index=1),
+                ],
+                [text_chunk("Uko na kazi mbili.")],
+            ]
+        )
+        client = SimpleNamespace(
+            chat=SimpleNamespace(
+                completions=SimpleNamespace(create=lambda **kwargs: iter(next(rounds)))
+            )
+        )
+        config = {"system_prompt": "x", "tools": tools()}
+
+        with patch(
+            "app.routers.web_agent.execute_tool", return_value={"ok": True}
+        ):
+            deltas = list(_stream_completion_with_tools(client, config, []))
+
+        self.assertEqual(deltas.count(TOOL_CALL_STARTED), 1)
+        self.assertIs(deltas[0], TOOL_CALL_STARTED)
+        self.assertEqual("".join(d for d in deltas if isinstance(d, str)), "Uko na kazi mbili.")
+
+    def test_no_acknowledgement_when_the_model_answers_without_a_tool(self) -> None:
+        client = SimpleNamespace(
+            chat=SimpleNamespace(
+                completions=SimpleNamespace(
+                    create=lambda **kwargs: iter(
+                        [
+                            SimpleNamespace(
+                                choices=[
+                                    SimpleNamespace(
+                                        delta=SimpleNamespace(
+                                            content="Karibu.", tool_calls=None
+                                        ),
+                                        finish_reason="stop",
+                                    )
+                                ]
+                            )
+                        ]
+                    )
+                )
+            )
+        )
+        deltas = list(_stream_completion_with_tools(client, {"system_prompt": "x"}, []))
+
+        self.assertEqual(deltas, ["Karibu."])
+
+
+    def test_session_open_prerenders_both_acknowledgements(self) -> None:
+        config = {"tts_model": {"speaker": "male"}}
+        rendered = []
+
+        def fake_tts(_config, text):
+            rendered.append(text)
+            yield b"\x00\x00" * 16, 16000
+
+        with patch.dict(web_agent._ACK_CACHE, {}, clear=True), patch.object(
+            web_agent, "_iter_tts_pcm", fake_tts
+        ):
+            web_agent._prerender_acks(config)
+            cached = dict(web_agent._ACK_CACHE)
+
+        self.assertEqual(sorted(rendered), sorted(TOOL_ACK_TEXT.values()))
+        self.assertEqual(
+            sorted(cached), sorted(("male", text) for text in TOOL_ACK_TEXT.values())
+        )
+
+    def test_prerender_failure_leaves_the_cache_empty_rather_than_raising(self) -> None:
+        # TTS being down must not stop the agent opening.
+        def failing_tts(_config, _text):
+            raise RuntimeError("tts down")
+            yield  # pragma: no cover
+
+        with patch.dict(web_agent._ACK_CACHE, {}, clear=True), patch.object(
+            web_agent, "_iter_tts_pcm", failing_tts
+        ):
+            web_agent._prerender_acks({"tts_model": {"speaker": "male"}})
+
+            self.assertEqual(dict(web_agent._ACK_CACHE), {})
+
+    def test_a_tool_turn_speaks_the_cached_acknowledgement_first(self) -> None:
+        events = self._run_tool_turn(prerender=True)
+        audio = [e for e in events if e["type"] == "audio_chunk"]
+
+        # The acknowledgement is job zero, so its audio precedes every delta.
+        first_audio_index = next(
+            i for i, e in enumerate(events) if e["type"] == "audio_chunk"
+        )
+        first_delta_index = next(
+            i for i, e in enumerate(events) if e["type"] == "delta"
+        )
+        self.assertLess(first_audio_index, first_delta_index)
+        self.assertTrue(audio)
+
+    def test_a_cold_cache_costs_nothing_rather_than_delaying_the_answer(self) -> None:
+        # Synthesizing the filler mid-turn cannot help: the tool round runs
+        # inside the delta generator, so the queue could not be drained until
+        # the real answer was already arriving.
+        events = self._run_tool_turn(prerender=False)
+
+        first_audio_index = next(
+            i for i, e in enumerate(events) if e["type"] == "audio_chunk"
+        )
+        first_delta_index = next(
+            i for i, e in enumerate(events) if e["type"] == "delta"
+        )
+        self.assertGreater(first_audio_index, first_delta_index)
+        self.assertEqual(
+            "".join(e["text"] for e in events if e["type"] == "delta"),
+            "Uko na dispatch mbili.",
+        )
+
+    def _run_tool_turn(self, prerender: bool) -> list:
+        """Drive one tool-using turn through /stream and return its events."""
+
+        def fake_tts(_config, text):
+            yield b"\x00\x00" * 16, 16000
+
+        def create(**kwargs):
+            if any(m.get("role") == "tool" for m in kwargs["messages"]):
+                return iter([
+                    SimpleNamespace(choices=[SimpleNamespace(
+                        delta=SimpleNamespace(content="Uko na dispatch mbili.", tool_calls=None),
+                        finish_reason="stop")]),
+                ])
+            return iter([
+                SimpleNamespace(choices=[SimpleNamespace(
+                    delta=SimpleNamespace(content=None, tool_calls=[SimpleNamespace(
+                        index=0, id="call-1",
+                        function=SimpleNamespace(
+                            name="get_dispatch_schedule", arguments="{}"))]),
+                    finish_reason="tool_calls")]),
+            ])
+
+        config = {
+            "system_prompt": "x",
+            "tools": tools(),
+            "org_id": "org-1",
+            "tts_model": {"speaker": "male"},
+            "caller_identity": {
+                "role": "hub_manager", "staff_id": "HM-KSM-DEMO", "county": "Kisumu",
+            },
+        }
+        client = SimpleNamespace(
+            chat=SimpleNamespace(completions=SimpleNamespace(create=create))
+        )
+        request = web_agent.StreamRequest(message="Nionyeshe dispatch za wiki hii", speak=True)
+
+        with patch.dict(web_agent._ACK_CACHE, {}, clear=True), patch.object(
+            web_agent, "_iter_tts_pcm", fake_tts
+        ), patch.object(
+            web_agent, "_agent_config", return_value=config
+        ), patch.object(
+            web_agent.integration_service, "get_openai_api_key_for_org", return_value="k"
+        ), patch(
+            "openai.OpenAI", return_value=client
+        ), patch.object(
+            web_agent, "execute_tool", return_value={"ok": True, "dispatches_total": 2}
+        ):
+            if prerender:
+                web_agent._prerender_acks(config)
+            response = web_agent.stream_turn("agent-1", request)
+
+            async def consume():
+                return [json.loads(raw) async for raw in response.body_iterator]
+
+            return asyncio.run(consume())
 
     def test_turn_carries_a_date_anchor_for_relative_dates(self) -> None:
         # Callers say "Friday"; tools require YYYY-MM-DD and reject past dates.

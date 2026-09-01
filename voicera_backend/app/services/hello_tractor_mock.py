@@ -14,6 +14,17 @@ POOL_THRESHOLD_ACRES = 61.8
 # this week, the nearest fifteen are" rather than reciting all of them.
 MAX_DISPATCH_ROWS = 15
 
+# The same reasoning applies to every list a briefing returns. A booking agent
+# with 31 open requests, or a champion with 22 booking agents under them, is a
+# normal pilot-scale caller, and the full list is both unreadable on a call and
+# thousands of tokens of context spent to produce two spoken sentences. Each
+# capped list keeps a truthful total alongside it so the agent can say "you have
+# thirty-one open requests, the nearest ten are" rather than reciting them.
+MAX_WORKLIST_ROWS = 10
+MAX_TEAM_ROWS = 10
+MAX_FLEET_ROWS = 10
+MAX_ISSUE_ROWS = 5
+
 PILOT_HUBS: dict[str, dict[str, Any]] = {
     "Kisumu": {
         "hub_id": "HT-MOCK-HUB-KSM",
@@ -376,28 +387,45 @@ def pilot_hub(county: str) -> dict[str, Any] | None:
     return PILOT_HUBS.get(county.strip().title())
 
 
-def _matches_staff(staff: dict[str, Any], requested_name: str) -> bool:
-    requested = requested_name.strip().casefold()
+def _matches_staff(staff: dict[str, Any], staff_ref: str) -> bool:
+    """Match a resolved session identity against a staff record.
+
+    ``staff_ref`` comes from the caller's resolved identity, never from speech,
+    so it is matched exactly. Empty matches nobody: an unidentified caller used
+    to fall through to the first booking agent in the hub and receive that
+    agent's farmer names and phone numbers.
+    """
+    requested = staff_ref.strip().casefold()
     if not requested:
-        return True
-    return requested in staff["name"].casefold() or requested == staff["staff_id"].casefold()
+        return False
+    return requested == staff["staff_id"].casefold() or requested == staff["name"].casefold()
 
 
 def _booking_agent(
-    hub: dict[str, Any], requested_name: str = ""
+    hub: dict[str, Any], staff_ref: str
 ) -> tuple[dict[str, Any], dict[str, Any]] | None:
     for champion in hub["champions"]:
         for booking_agent in champion["booking_agents"]:
-            if _matches_staff(booking_agent, requested_name):
+            if _matches_staff(booking_agent, staff_ref):
                 return booking_agent, champion
     return None
 
 
-def _champion(hub: dict[str, Any], requested_name: str = "") -> dict[str, Any] | None:
+def _champion(hub: dict[str, Any], staff_ref: str) -> dict[str, Any] | None:
     return next(
-        (champion for champion in hub["champions"] if _matches_staff(champion, requested_name)),
+        (champion for champion in hub["champions"] if _matches_staff(champion, staff_ref)),
         None,
     )
+
+
+def _capped(rows: list[Any], limit: int, key: str) -> dict[str, Any]:
+    """Return a bounded slice of ``rows`` plus the honest total."""
+    return {
+        key: rows[:limit],
+        f"{key}_total": len(rows),
+        f"{key}_shown": min(len(rows), limit),
+        f"{key}_truncated": len(rows) > limit,
+    }
 
 
 def _all_booking_agents(hub: dict[str, Any]) -> list[dict[str, Any]]:
@@ -462,17 +490,42 @@ def _booking_summary(booking_agent: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def booking_agent_briefing(county: str, booking_agent_name: str = "") -> dict[str, Any]:
+def county_booking_agent(county: str) -> dict[str, Any]:
+    """Name the booking agent covering a county, with no farmer records.
+
+    This answers a farmer's "who is my contact?", so it deliberately does not
+    go through the scoped briefing: it is a directory entry, not a worklist.
+    """
     hub = pilot_hub(county)
     if hub is None:
         return {"found": False, "reason": "no_mock_hub_for_county"}
-    selected = _booking_agent(hub, booking_agent_name)
+    agents = _all_booking_agents(hub)
+    if not agents:
+        return {"found": False, "reason": "no_booking_agent_for_county"}
+    booking_agent = agents[0]
+    champion = next(
+        champion
+        for champion in hub["champions"]
+        if booking_agent in champion["booking_agents"]
+    )
+    return {
+        "found": True,
+        "booking_agent": booking_agent["name"],
+        "champion_agent": champion["name"],
+        "cluster": booking_agent["cluster"],
+    }
+
+
+def booking_agent_briefing(county: str, staff_ref: str) -> dict[str, Any]:
+    hub = pilot_hub(county)
+    if hub is None:
+        return {"found": False, "reason": "no_mock_hub_for_county"}
+    selected = _booking_agent(hub, staff_ref)
     if selected is None:
-        return {
-            "found": False,
-            "reason": "booking_agent_not_found_in_county",
-            "available_booking_agents": [agent["name"] for agent in _all_booking_agents(hub)],
-        }
+        # No roster of the other booking agents here: the caller's identity is
+        # resolved server-side, so a miss is a directory problem to escalate,
+        # not a prompt for the model to guess another name.
+        return {"found": False, "reason": "booking_agent_not_found_in_county"}
     booking_agent, champion = selected
     requests = [_request_summary(request, booking_agent) for request in booking_agent["requests"]]
     requests.sort(key=lambda request: (request["service_date"], request["reference"]))
@@ -482,22 +535,18 @@ def booking_agent_briefing(county: str, booking_agent_name: str = "") -> dict[st
         "champion_agent": champion["name"],
         "hub_manager": hub["manager"]["name"],
         **_booking_summary(booking_agent),
-        "farmer_worklist": requests,
+        **_capped(requests, MAX_WORKLIST_ROWS, "farmer_worklist"),
         "priority_action": requests[0]["recommended_action"] if requests else "No pending requests.",
     }
 
 
-def champion_agent_briefing(county: str, champion_agent_name: str = "") -> dict[str, Any]:
+def champion_agent_briefing(county: str, staff_ref: str) -> dict[str, Any]:
     hub = pilot_hub(county)
     if hub is None:
         return {"found": False, "reason": "no_mock_hub_for_county"}
-    champion = _champion(hub, champion_agent_name)
+    champion = _champion(hub, staff_ref)
     if champion is None:
-        return {
-            "found": False,
-            "reason": "champion_agent_not_found_in_county",
-            "available_champion_agents": [item["name"] for item in hub["champions"]],
-        }
+        return {"found": False, "reason": "champion_agent_not_found_in_county"}
     booking_agents = [_booking_summary(agent) for agent in champion["booking_agents"]]
     issues = [issue.copy() for issue in hub["issues"] if issue["champion_id"] == champion["staff_id"]]
     return {
@@ -507,21 +556,29 @@ def champion_agent_briefing(county: str, champion_agent_name: str = "") -> dict[
         "champion_agent_id": champion["staff_id"],
         "reports_to": hub["manager"]["name"],
         "booking_agent_count": len(booking_agents),
-        "booking_agents": booking_agents,
+        # Worst pools first: a champion with 22 booking agents wants the ones
+        # that need help, not the first ten the hub happens to list.
+        **_capped(
+            sorted(booking_agents, key=lambda agent: agent["acres_until_dispatch"], reverse=True),
+            MAX_TEAM_ROWS,
+            "booking_agents",
+        ),
         "farmer_request_count": sum(agent["farmer_requests"] for agent in booking_agents),
         "pooled_acres": round(sum(agent["pooled_acres"] for agent in booking_agents), 1),
         "ready_pools": sum(agent["pool_ready"] for agent in booking_agents),
-        "outstanding_issues": issues,
+        **_capped(issues, MAX_ISSUE_ROWS, "outstanding_issues"),
         "priority_action": (
             issues[0]["summary"] if issues else "Review booking-agent pools and upcoming dispatches."
         ),
     }
 
 
-def hub_manager_briefing(county: str) -> dict[str, Any]:
+def hub_manager_briefing(county: str, staff_ref: str) -> dict[str, Any]:
     hub = pilot_hub(county)
     if hub is None:
         return {"found": False, "reason": "no_mock_hub_for_county"}
+    if not _matches_staff(hub["manager"], staff_ref):
+        return {"found": False, "reason": "hub_manager_not_found_in_county"}
     booking_agents = _all_booking_agents(hub)
     booking_summaries = [_booking_summary(agent) for agent in booking_agents]
     champion_summaries = [
@@ -554,9 +611,21 @@ def hub_manager_briefing(county: str) -> dict[str, Any]:
             tractor["status"] == "maintenance" for tractor in hub["tractors"]
         ),
         "scheduled_dispatches": len(hub["dispatches"]),
-        "champion_agents": champion_summaries,
-        "fleet": [tractor.copy() for tractor in hub["tractors"]],
-        "outstanding_issues": [issue.copy() for issue in hub["issues"]],
+        **_capped(
+            sorted(
+                champion_summaries,
+                key=lambda item: item["outstanding_issues"],
+                reverse=True,
+            ),
+            MAX_TEAM_ROWS,
+            "champion_agents",
+        ),
+        **_capped(
+            [tractor.copy() for tractor in hub["tractors"]], MAX_FLEET_ROWS, "fleet"
+        ),
+        **_capped(
+            [issue.copy() for issue in hub["issues"]], MAX_ISSUE_ROWS, "outstanding_issues"
+        ),
         "priority_action": (
             next(
                 (issue["summary"] for issue in hub["issues"] if issue["urgency"] == "high"),
@@ -567,23 +636,23 @@ def hub_manager_briefing(county: str) -> dict[str, Any]:
 
 
 def _staff_scope(
-    hub: dict[str, Any], role: str, staff_name: str = ""
+    hub: dict[str, Any], role: str, staff_ref: str
 ) -> tuple[str, set[str]] | None:
     if role == "booking_agent":
-        selected = _booking_agent(hub, staff_name)
+        selected = _booking_agent(hub, staff_ref)
         if selected is None:
             return None
         booking_agent, _ = selected
         return booking_agent["name"], {booking_agent["staff_id"]}
     if role == "champion_agent":
-        champion = _champion(hub, staff_name)
+        champion = _champion(hub, staff_ref)
         if champion is None:
             return None
         return champion["name"], {
             booking_agent["staff_id"] for booking_agent in champion["booking_agents"]
         }
     if role == "hub_manager":
-        if staff_name and not _matches_staff(hub["manager"], staff_name):
+        if not _matches_staff(hub["manager"], staff_ref):
             return None
         return hub["manager"]["name"], {
             booking_agent["staff_id"] for booking_agent in _all_booking_agents(hub)
@@ -592,12 +661,12 @@ def _staff_scope(
 
 
 def farmer_request_details(
-    county: str, role: str, reference: str, staff_name: str = ""
+    county: str, role: str, reference: str, staff_ref: str
 ) -> dict[str, Any]:
     hub = pilot_hub(county)
     if hub is None:
         return {"found": False, "reason": "no_mock_hub_for_county"}
-    selected_scope = _staff_scope(hub, role, staff_name)
+    selected_scope = _staff_scope(hub, role, staff_ref)
     if selected_scope is None:
         return {"found": False, "reason": "staff_member_not_found_in_county"}
     actor, permitted_agents = selected_scope
@@ -625,12 +694,12 @@ def farmer_request_details(
 
 
 def dispatch_schedule(
-    county: str, role: str, staff_name: str = "", service_date: str = ""
+    county: str, role: str, staff_ref: str, service_date: str = ""
 ) -> dict[str, Any]:
     hub = pilot_hub(county)
     if hub is None:
         return {"found": False, "reason": "no_mock_hub_for_county"}
-    selected_scope = _staff_scope(hub, role, staff_name)
+    selected_scope = _staff_scope(hub, role, staff_ref)
     if selected_scope is None:
         return {"found": False, "reason": "staff_member_not_found_in_county"}
     actor, permitted_agents = selected_scope
@@ -665,28 +734,24 @@ def dispatch_schedule(
             }
         )
     dispatches.sort(key=lambda dispatch: (dispatch["service_date"], dispatch["dispatch_id"]))
-    shown = dispatches[:MAX_DISPATCH_ROWS]
     return {
         "found": True,
         "hub": hub["hub_name"],
         "actor": actor,
         "role": role,
         "service_date": service_date or None,
-        "dispatch_count": len(dispatches),
-        "dispatches_shown": len(shown),
-        "truncated": len(shown) < len(dispatches),
-        "dispatches": shown,
+        **_capped(dispatches, MAX_DISPATCH_ROWS, "dispatches"),
     }
 
 
 def escalation_recipient(
-    county: str, role: str, staff_name: str = ""
+    county: str, role: str, staff_ref: str
 ) -> dict[str, Any]:
     hub = pilot_hub(county)
     if hub is None:
         return {"found": False, "reason": "no_mock_hub_for_county"}
     if role == "booking_agent":
-        selected = _booking_agent(hub, staff_name)
+        selected = _booking_agent(hub, staff_ref)
         if selected is None:
             return {"found": False, "reason": "staff_member_not_found_in_county"}
         booking_agent, champion = selected
@@ -698,7 +763,7 @@ def escalation_recipient(
             "hub": hub["hub_name"],
         }
     if role == "champion_agent":
-        champion = _champion(hub, staff_name)
+        champion = _champion(hub, staff_ref)
         if champion is None:
             return {"found": False, "reason": "staff_member_not_found_in_county"}
         return {
@@ -709,7 +774,7 @@ def escalation_recipient(
             "hub": hub["hub_name"],
         }
     if role == "hub_manager":
-        if staff_name and not _matches_staff(hub["manager"], staff_name):
+        if not _matches_staff(hub["manager"], staff_ref):
             return {"found": False, "reason": "staff_member_not_found_in_county"}
         return {
             "found": True,

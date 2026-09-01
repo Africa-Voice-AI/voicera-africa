@@ -267,6 +267,22 @@ def _messages_for_turn(
     return messages
 
 
+def _trim_to_sentence(text: str) -> str:
+    """Drop a trailing half-sentence left behind by the max_tokens cap.
+
+    The cap is easy to hit: the agent prompt requires every number spelled as
+    words ("elfu tatu mia tano" rather than 3500), so replies run long. Speaking
+    the fragment is worse than stopping early - the caller hears the line die
+    mid-word. Keeps the fragment when there is no complete sentence to fall back
+    to, since silence would be worse still.
+    """
+    stripped = text.rstrip()
+    cut = max(stripped.rfind(mark) for mark in (".", "!", "?", "\u061f"))
+    if cut == -1:
+        return text
+    return stripped[: cut + 1]
+
+
 def _tool_call_message(tool_calls: Any, content: Optional[str]) -> Dict[str, Any]:
     return {
         "role": "assistant",
@@ -308,6 +324,8 @@ def _completion_with_tools(
             reply = (choice.message.content or "").strip()
             if not reply:
                 raise RuntimeError("empty completion")
+            if choice.finish_reason == "length":
+                reply = _trim_to_sentence(reply) or reply
             return reply
 
         if tool_round == MAX_TOOL_ROUNDS:
@@ -336,8 +354,14 @@ def _stream_completion_with_tools(
     client: Any,
     config: Dict[str, Any],
     messages: List[Dict[str, Any]],
+    state: Optional[Dict[str, Any]] = None,
 ) -> Iterator[str]:
-    """Stream text while still supporting one or more OpenAI tool-call rounds."""
+    """Stream text while still supporting one or more OpenAI tool-call rounds.
+
+    ``state`` carries out-of-band facts about the stream that cannot travel as
+    text deltas - currently only whether the reply hit the token cap, which the
+    caller needs before it synthesizes the tail.
+    """
     model, max_tokens, temperature = _llm_settings(config)
     tools = build_openai_tools(config)
 
@@ -356,6 +380,8 @@ def _stream_completion_with_tools(
         for chunk in stream:
             if not chunk.choices:
                 continue
+            if state is not None and getattr(chunk.choices[0], "finish_reason", None) == "length":
+                state["truncated"] = True
             delta = chunk.choices[0].delta
             if delta.content:
                 content_parts.append(delta.content)
@@ -738,11 +764,13 @@ def stream_turn(agent_id: str, request: StreamRequest):
                 client = OpenAI(api_key=api_key, timeout=30.0)
                 sentence_buf = ""
                 tools = build_openai_tools(config)
+                stream_state: Dict[str, Any] = {}
                 if tools:
                     deltas = _stream_completion_with_tools(
                         client,
                         config,
                         _messages_for_turn(config, request.history, transcript),
+                        stream_state,
                     )
                 else:
                     model, max_tokens, temperature = _llm_settings(config)
@@ -756,9 +784,13 @@ def stream_turn(agent_id: str, request: StreamRequest):
 
                     def plain_deltas() -> Iterator[str]:
                         for chunk in completion:
+                            if not chunk.choices:
+                                continue
+                            if getattr(chunk.choices[0], "finish_reason", None) == "length":
+                                stream_state["truncated"] = True
                             delta = (
                                 chunk.choices[0].delta.content
-                                if chunk.choices and chunk.choices[0].delta
+                                if chunk.choices[0].delta
                                 else None
                             )
                             if delta:
@@ -790,8 +822,17 @@ def stream_turn(agent_id: str, request: StreamRequest):
                         if sentence:
                             start_synthesis(sentence)
                     yield from ready_events(block=False)
-                if request.speak and sentence_buf.strip():
-                    start_synthesis(sentence_buf.strip())
+                tail = sentence_buf.strip()
+                if stream_state.get("truncated") and tail:
+                    # The cap cut the reply mid-sentence. Drop the fragment
+                    # rather than speaking it, and correct `reply` so the
+                    # bubble and the stored history match what was said.
+                    kept = _trim_to_sentence(reply)
+                    if kept.strip():
+                        tail = ""
+                        reply = kept
+                if request.speak and tail:
+                    start_synthesis(tail)
             except Exception as exc:
                 error = f"LLM error: {exc}"
                 if not reply:

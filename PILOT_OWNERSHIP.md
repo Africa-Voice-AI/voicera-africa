@@ -103,11 +103,12 @@ anything spoken.
 
 The persona split and everything that keeps the agent honest.
 
-**First deliverable:** drop `role` and `staff_name` from the tool schemas and
-inject them from the resolved session instead. Small diff, and it converts the
-docs' promise that a spoken job title is not identity verification into a
-property of the system. Pairs with lane 3 — the session has to carry the
-identity before the tools can read it from there.
+**First deliverable — done.** `role` and `staff_name` are out of the tool
+schemas; the staff tools read `config["caller_identity"]` and refuse without
+one. This converts the docs' promise that a spoken job title is not identity
+verification into a property of the system. Still pairs with lane 3: the seed
+script binds one demo line to one staff member, and the session has to carry a
+real per-caller identity before this is finished.
 
 **Then:** the farmer tool allowlist (five of twelve), farmer conversation policy,
 and two eval sets. Everything in the acceptance-check section of

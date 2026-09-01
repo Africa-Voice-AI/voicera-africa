@@ -15,6 +15,7 @@ from app.routers.web_agent import (
     _iter_tts_pcm,
     _messages_for_turn,
     _stream_completion_with_tools,
+    _trim_to_sentence,
     warmup,
 )
 from app.services.agent_tools import AgentToolError, _execute_hello_tractor_mvp, build_openai_tools
@@ -22,6 +23,32 @@ from app.services import agent_service, knowledge_service
 from rag_system.ingest_pipeline import ingest_text
 from scripts.preview_hello_tractor_mock import build_preview
 from scripts.seed_hello_tractor_mvp import GREETING, KNOWLEDGE_FILE, SYSTEM_PROMPT, main, tools
+from app.services import hello_tractor_mock
+
+
+def ident(county: str, role: str, staff_name: str = "") -> dict:
+    """Build an agent config carrying the resolved session identity.
+
+    Tests name people the way a caller would ("Akinyi"); the directory keys on
+    staff_id. Resolving one to the other here keeps the tests readable while the
+    tools only ever see an identity they did not get from speech.
+    """
+    hub = hello_tractor_mock.PILOT_HUBS.get(county.title())
+    staff_id = staff_name or "UNKNOWN"
+    if hub is not None:
+        pool = {
+            "booking_agent": hello_tractor_mock._all_booking_agents(hub),
+            "champion_agent": hub["champions"],
+            "hub_manager": [hub["manager"]],
+        }[role]
+        match = next(
+            (staff for staff in pool if not staff_name or staff["name"].startswith(staff_name)),
+            None,
+        )
+        if match is not None:
+            staff_id = match["staff_id"]
+    return {"caller_identity": {"role": role, "staff_id": staff_id, "county": county}}
+
 
 
 class HelloTractorMvpTests(unittest.TestCase):
@@ -308,7 +335,7 @@ class HelloTractorMvpTests(unittest.TestCase):
             for role, display_name, reports_to, direct_reports in expected:
                 with self.subTest(county=county, role=role):
                     result = _execute_hello_tractor_mvp(
-                        {}, "get_staff_workflow", {"county": county, "role": role}
+                        ident(county, "hub_manager", ""), "get_staff_workflow", {'role': role}
                     )
 
                     self.assertTrue(result["supported"])
@@ -323,12 +350,12 @@ class HelloTractorMvpTests(unittest.TestCase):
     def test_staff_workflow_rejects_unknown_roles(self) -> None:
         with self.assertRaisesRegex(AgentToolError, "role must be"):
             _execute_hello_tractor_mvp(
-                {}, "get_staff_workflow", {"county": "Kisumu", "role": "farmer"}
+                ident('Kisumu', "hub_manager", ""), "get_staff_workflow", {'role': 'farmer'}
             )
 
     def test_staff_workflow_does_not_invent_uncovered_county_operations(self) -> None:
         result = _execute_hello_tractor_mvp(
-            {}, "get_staff_workflow", {"county": "Turkana", "role": "hub_manager"}
+            ident('Turkana', "hub_manager", ""), "get_staff_workflow", {'role': 'hub_manager'}
         )
 
         self.assertFalse(result["supported"])
@@ -343,9 +370,9 @@ class HelloTractorMvpTests(unittest.TestCase):
         for county, booking_agent, champion, request_count, pooled_acres in examples:
             with self.subTest(county=county, booking_agent=booking_agent):
                 result = _execute_hello_tractor_mvp(
-                    {},
+                    ident(county, "booking_agent", booking_agent),
                     "get_booking_agent_briefing",
-                    {"county": county, "booking_agent_name": booking_agent},
+                    {},
                 )
 
                 self.assertTrue(result["found"])
@@ -362,9 +389,9 @@ class HelloTractorMvpTests(unittest.TestCase):
 
     def test_booking_agent_briefing_rejects_unknown_staff_without_inventing_data(self) -> None:
         result = _execute_hello_tractor_mvp(
-            {},
+            ident('Kisumu', "booking_agent", 'Unknown Person'),
             "get_booking_agent_briefing",
-            {"county": "Kisumu", "booking_agent_name": "Unknown Person"},
+            {},
         )
 
         self.assertFalse(result["found"])
@@ -373,14 +400,14 @@ class HelloTractorMvpTests(unittest.TestCase):
 
     def test_champion_briefings_include_only_their_booking_agent_team(self) -> None:
         first = _execute_hello_tractor_mvp(
-            {},
+            ident('Kisumu', "champion_agent", 'Otieno'),
             "get_champion_agent_briefing",
-            {"county": "Kisumu", "champion_agent_name": "Otieno"},
+            {},
         )
         second = _execute_hello_tractor_mvp(
-            {},
+            ident('Kisumu', "champion_agent", 'Adhiambo'),
             "get_champion_agent_briefing",
-            {"county": "Kisumu", "champion_agent_name": "Adhiambo"},
+            {},
         )
 
         self.assertEqual(first["reports_to"], "Achieng (demo)")
@@ -402,7 +429,7 @@ class HelloTractorMvpTests(unittest.TestCase):
         for county, manager, requests, available, maintenance, dispatches in expected:
             with self.subTest(county=county):
                 result = _execute_hello_tractor_mvp(
-                    {}, "get_hub_manager_briefing", {"county": county}
+                    ident(county, "hub_manager", ""), "get_hub_manager_briefing", {}
                 )
 
                 self.assertTrue(result["found"])
@@ -418,37 +445,31 @@ class HelloTractorMvpTests(unittest.TestCase):
                 self.assertTrue(result["priority_action"])
 
     def test_operational_briefings_do_not_invent_hubs_for_other_counties(self) -> None:
-        for tool_name in (
-            "get_booking_agent_briefing",
-            "get_champion_agent_briefing",
-            "get_hub_manager_briefing",
+        for tool_name, role in (
+            ("get_booking_agent_briefing", "booking_agent"),
+            ("get_champion_agent_briefing", "champion_agent"),
+            ("get_hub_manager_briefing", "hub_manager"),
         ):
             with self.subTest(tool_name=tool_name):
-                result = _execute_hello_tractor_mvp({}, tool_name, {"county": "Nakuru"})
+                # A caller whose identity resolves to a county with no hub gets
+                # an honest miss, not a hub invented for them.
+                result = _execute_hello_tractor_mvp(
+                    ident("Nakuru", role, ""), tool_name, {}
+                )
 
                 self.assertFalse(result["found"])
                 self.assertEqual(result["reason"], "no_mock_hub_for_county")
 
     def test_farmer_request_lookup_enforces_booking_agent_reporting_scope(self) -> None:
         allowed = _execute_hello_tractor_mvp(
-            {},
+            ident('Kisumu', 'booking_agent', 'Akinyi'),
             "get_farmer_request_details",
-            {
-                "county": "Kisumu",
-                "role": "booking_agent",
-                "staff_name": "Akinyi",
-                "reference": "HT-MOCK-KSM-001",
-            },
+            {'reference': 'HT-MOCK-KSM-001'},
         )
         denied = _execute_hello_tractor_mvp(
-            {},
+            ident('Kisumu', 'booking_agent', 'Akinyi'),
             "get_farmer_request_details",
-            {
-                "county": "Kisumu",
-                "role": "booking_agent",
-                "staff_name": "Akinyi",
-                "reference": "HT-MOCK-KSM-004",
-            },
+            {'reference': 'HT-MOCK-KSM-004'},
         )
 
         self.assertTrue(allowed["found"])
@@ -460,43 +481,24 @@ class HelloTractorMvpTests(unittest.TestCase):
 
     def test_farmer_request_lookup_enforces_champion_and_hub_manager_scopes(self) -> None:
         champion_allowed = _execute_hello_tractor_mvp(
-            {},
+            ident('Kisumu', 'champion_agent', 'Otieno'),
             "get_farmer_request_details",
-            {
-                "county": "Kisumu",
-                "role": "champion_agent",
-                "staff_name": "Otieno",
-                "reference": "HT-MOCK-KSM-004",
-            },
+            {'reference': 'HT-MOCK-KSM-004'},
         )
         champion_denied = _execute_hello_tractor_mvp(
-            {},
+            ident('Kisumu', 'champion_agent', 'Otieno'),
             "get_farmer_request_details",
-            {
-                "county": "Kisumu",
-                "role": "champion_agent",
-                "staff_name": "Otieno",
-                "reference": "HT-MOCK-KSM-006",
-            },
+            {'reference': 'HT-MOCK-KSM-006'},
         )
         manager_allowed = _execute_hello_tractor_mvp(
-            {},
+            ident('Kisumu', 'hub_manager', 'Achieng'),
             "get_farmer_request_details",
-            {
-                "county": "Kisumu",
-                "role": "hub_manager",
-                "staff_name": "Achieng",
-                "reference": "HT-MOCK-KSM-006",
-            },
+            {'reference': 'HT-MOCK-KSM-006'},
         )
         cross_county = _execute_hello_tractor_mvp(
-            {},
+            ident('Busia', 'hub_manager', ""),
             "get_farmer_request_details",
-            {
-                "county": "Busia",
-                "role": "hub_manager",
-                "reference": "HT-MOCK-KSM-006",
-            },
+            {'reference': 'HT-MOCK-KSM-006'},
         )
 
         self.assertTrue(champion_allowed["found"])
@@ -507,56 +509,52 @@ class HelloTractorMvpTests(unittest.TestCase):
 
     def test_dispatch_schedule_is_scoped_to_the_callers_reporting_chain(self) -> None:
         booking_agent = _execute_hello_tractor_mvp(
-            {},
+            ident('Kisumu', 'booking_agent', 'Akinyi'),
             "get_dispatch_schedule",
-            {"county": "Kisumu", "role": "booking_agent", "staff_name": "Akinyi"},
+            {},
         )
         champion = _execute_hello_tractor_mvp(
-            {},
+            ident('Busia', 'champion_agent', 'Wekesa'),
             "get_dispatch_schedule",
-            {"county": "Busia", "role": "champion_agent", "staff_name": "Wekesa"},
+            {},
         )
         manager = _execute_hello_tractor_mvp(
-            {}, "get_dispatch_schedule", {"county": "Busia", "role": "hub_manager"}
+            ident('Busia', 'hub_manager', ""), "get_dispatch_schedule", {}
         )
 
-        self.assertEqual(booking_agent["dispatch_count"], 1)
+        self.assertEqual(booking_agent["dispatches_total"], 1)
         self.assertEqual(booking_agent["dispatches"][0]["booking_agent"], "Akinyi (demo)")
-        self.assertEqual(champion["dispatch_count"], 2)
+        self.assertEqual(champion["dispatches_total"], 2)
         self.assertEqual(
             {dispatch["booking_agent"] for dispatch in champion["dispatches"]},
             {"Wanjala (demo)", "Atieno (demo)"},
         )
-        self.assertEqual(manager["dispatch_count"], 3)
+        self.assertEqual(manager["dispatches_total"], 3)
 
     def test_dispatch_schedule_can_filter_by_service_date(self) -> None:
         requested_date = (date.today() + timedelta(days=1)).isoformat()
         result = _execute_hello_tractor_mvp(
-            {},
+            ident('Busia', 'hub_manager', ""),
             "get_dispatch_schedule",
-            {"county": "Busia", "role": "hub_manager", "service_date": requested_date},
+            {'service_date': requested_date},
         )
 
-        self.assertEqual(result["dispatch_count"], 1)
+        self.assertEqual(result["dispatches_total"], 1)
         self.assertEqual(result["dispatches"][0]["service_date"], requested_date)
 
     def test_dispatch_schedule_rejects_past_dates(self) -> None:
         with self.assertRaisesRegex(AgentToolError, "cannot be in the past"):
             _execute_hello_tractor_mvp(
-                {},
+                ident('Busia', 'hub_manager', ""),
                 "get_dispatch_schedule",
-                {
-                    "county": "Busia",
-                    "role": "hub_manager",
-                    "service_date": (date.today() - timedelta(days=1)).isoformat(),
-                },
+                {'service_date': (date.today() - timedelta(days=1)).isoformat()},
             )
 
     def test_mock_operational_briefings_are_repeatable(self) -> None:
-        arguments = {"county": "Kisumu", "booking_agent_name": "Akinyi"}
+        config = ident("Kisumu", "booking_agent", "Akinyi")
 
-        first = _execute_hello_tractor_mvp({}, "get_booking_agent_briefing", arguments)
-        second = _execute_hello_tractor_mvp({}, "get_booking_agent_briefing", arguments)
+        first = _execute_hello_tractor_mvp(config, "get_booking_agent_briefing", {})
+        second = _execute_hello_tractor_mvp(config, "get_booking_agent_briefing", {})
 
         self.assertEqual(first, second)
 
@@ -570,14 +568,14 @@ class HelloTractorMvpTests(unittest.TestCase):
 
         self.assertEqual(preview["mode"], "synthetic_demo")
         self.assertEqual(preview["briefing"]["booking_agent"], "Akinyi (demo)")
-        self.assertEqual(preview["dispatch_schedule"]["dispatch_count"], 1)
+        self.assertEqual(preview["dispatch_schedule"]["dispatches_total"], 1)
         self.assertEqual(preview["farmer_request"]["farmer_name"], "Amina (demo)")
 
     def test_offline_preview_supports_hub_managers_without_partner_credentials(self) -> None:
         preview = build_preview(county="Busia", role="hub_manager")
 
         self.assertEqual(preview["briefing"]["hub_manager"], "Nanjala (demo)")
-        self.assertEqual(preview["dispatch_schedule"]["dispatch_count"], 3)
+        self.assertEqual(preview["dispatch_schedule"]["dispatches_total"], 3)
 
     def test_virgin_land_is_priced_above_cultivated_land(self) -> None:
         base = {"county": "Narok", "implement": "kulima", "acreage": 4}
@@ -718,16 +716,9 @@ class HelloTractorMvpTests(unittest.TestCase):
     def test_operational_escalation_requires_explicit_confirmation(self) -> None:
         with self.assertRaisesRegex(AgentToolError, "must confirm"):
             _execute_hello_tractor_mvp(
-                {"org_id": "org-1"},
+                {**ident('Kisumu', 'booking_agent', 'Omondi'), **{'org_id': 'org-1'}},
                 "record_operational_escalation",
-                {
-                    "county": "Kisumu",
-                    "role": "booking_agent",
-                    "staff_name": "Omondi",
-                    "issue_summary": "A planting tractor is not available.",
-                    "urgency": "high",
-                    "confirmed": False,
-                },
+                {'issue_summary': 'A planting tractor is not available.', 'urgency': 'high', 'confirmed': False},
             )
 
     def test_operational_escalations_follow_the_staff_reporting_chain(self) -> None:
@@ -751,16 +742,9 @@ class HelloTractorMvpTests(unittest.TestCase):
                     return_value={"HelloTractorMvpEscalations": collection},
                 ):
                     result = _execute_hello_tractor_mvp(
-                        {"org_id": "org-1", "agent_type": "Hello Tractor MVP"},
+                        {**ident(county, role, staff_name), **{'org_id': 'org-1', 'agent_type': 'Hello Tractor MVP'}},
                         "record_operational_escalation",
-                        {
-                            "county": county,
-                            "role": role,
-                            "staff_name": staff_name,
-                            "issue_summary": "A compatible tractor is needed for the group.",
-                            "urgency": "high",
-                            "confirmed": True,
-                        },
+                        {'issue_summary': 'A compatible tractor is needed for the group.', 'urgency': 'high', 'confirmed': True},
                     )
 
                 self.assertTrue(result["reference"].startswith("HT-ESC-DEMO-"))
@@ -782,17 +766,9 @@ class HelloTractorMvpTests(unittest.TestCase):
             self.assertRaisesRegex(AgentToolError, "outside the caller's demo operational scope"),
         ):
             _execute_hello_tractor_mvp(
-                {"org_id": "org-1"},
+                {**ident('Kisumu', 'booking_agent', 'Akinyi'), **{'org_id': 'org-1'}},
                 "record_operational_escalation",
-                {
-                    "county": "Kisumu",
-                    "role": "booking_agent",
-                    "staff_name": "Akinyi",
-                    "issue_summary": "A compatible tractor is needed for the group.",
-                    "request_reference": "HT-MOCK-KSM-004",
-                    "urgency": "high",
-                    "confirmed": True,
-                },
+                {'issue_summary': 'A compatible tractor is needed for the group.', 'request_reference': 'HT-MOCK-KSM-004', 'urgency': 'high', 'confirmed': True},
             )
 
         collection.insert_one.assert_not_called()
@@ -804,17 +780,9 @@ class HelloTractorMvpTests(unittest.TestCase):
             return_value={"HelloTractorMvpEscalations": collection},
         ):
             result = _execute_hello_tractor_mvp(
-                {"org_id": "org-1"},
+                {**ident('Kisumu', 'booking_agent', 'Akinyi'), **{'org_id': 'org-1'}},
                 "record_operational_escalation",
-                {
-                    "county": "Kisumu",
-                    "role": "booking_agent",
-                    "staff_name": "Akinyi",
-                    "issue_summary": "The farmer needs help confirming the tractor booking.",
-                    "request_reference": "HT-MOCK-KSM-001",
-                    "urgency": "normal",
-                    "confirmed": True,
-                },
+                {'issue_summary': 'The farmer needs help confirming the tractor booking.', 'request_reference': 'HT-MOCK-KSM-001', 'urgency': 'normal', 'confirmed': True},
             )
 
         self.assertEqual(result["request_reference"], "HT-MOCK-KSM-001")
@@ -823,16 +791,9 @@ class HelloTractorMvpTests(unittest.TestCase):
     def test_operational_escalation_rejects_invalid_urgency(self) -> None:
         with self.assertRaisesRegex(AgentToolError, "urgency must be"):
             _execute_hello_tractor_mvp(
-                {"org_id": "org-1"},
+                {**ident('Kisumu', 'booking_agent', 'Akinyi'), **{'org_id': 'org-1'}},
                 "record_operational_escalation",
-                {
-                    "county": "Kisumu",
-                    "role": "booking_agent",
-                    "staff_name": "Akinyi",
-                    "issue_summary": "A compatible tractor is needed for the group.",
-                    "urgency": "critical",
-                    "confirmed": True,
-                },
+                {'issue_summary': 'A compatible tractor is needed for the group.', 'urgency': 'critical', 'confirmed': True},
             )
 
     def test_seed_refreshes_an_existing_ready_knowledge_document_when_changed(self) -> None:
@@ -923,6 +884,143 @@ class HelloTractorMvpTests(unittest.TestCase):
             [task.args[0] for task in background_tasks.tasks],
             ["https://asr.test", "https://tts.test", "https://nano.test", "https://realtime.test"],
         )
+
+
+    # --- identity is a property of the session, not of speech ------------------
+
+    def test_unidentified_caller_gets_no_staff_records(self) -> None:
+        # The bug this replaces: an empty staff name matched the first booking
+        # agent in the hub, handing their farmer names and phone numbers to a
+        # caller who supplied nothing at all.
+        for tool_name in (
+            "get_booking_agent_briefing",
+            "get_champion_agent_briefing",
+            "get_hub_manager_briefing",
+            "get_dispatch_schedule",
+            "get_farmer_request_details",
+            "get_staff_workflow",
+        ):
+            with self.subTest(tool_name=tool_name):
+                with self.assertRaisesRegex(AgentToolError, "no verified staff identity"):
+                    _execute_hello_tractor_mvp(
+                        {}, tool_name, {"reference": "HT-MOCK-KSM-001"}
+                    )
+
+    def test_spoken_role_and_name_cannot_widen_the_session_scope(self) -> None:
+        # A Booking Agent claiming to be the Hub Manager, in the arguments the
+        # model controls. The session identity has to win.
+        config = ident("Kisumu", "booking_agent", "Akinyi")
+        escalated = _execute_hello_tractor_mvp(
+            config,
+            "get_dispatch_schedule",
+            {"role": "hub_manager", "staff_name": "Achieng", "county": "Busia"},
+        )
+
+        self.assertEqual(escalated["role"], "booking_agent")
+        self.assertEqual(escalated["actor"], "Akinyi (demo)")
+        self.assertEqual(escalated["county"], "Kisumu")
+        self.assertEqual(escalated["dispatches_total"], 1)
+
+    def test_a_booking_agent_cannot_open_a_hub_manager_briefing(self) -> None:
+        with self.assertRaisesRegex(AgentToolError, "cannot open this briefing"):
+            _execute_hello_tractor_mvp(
+                ident("Kisumu", "booking_agent", "Akinyi"), "get_hub_manager_briefing", {}
+            )
+
+    def test_partial_name_no_longer_resolves_to_a_staff_member(self) -> None:
+        # Matching used to be a substring test, so "a" resolved to whoever came
+        # first. An identity carries a staff_id and is matched exactly.
+        result = _execute_hello_tractor_mvp(
+            {"caller_identity": {"role": "booking_agent", "staff_id": "a", "county": "Kisumu"}},
+            "get_booking_agent_briefing",
+            {},
+        )
+
+        self.assertFalse(result["found"])
+        self.assertEqual(result["reason"], "booking_agent_not_found_in_county")
+        self.assertNotIn("farmer_worklist", result)
+
+    def test_a_missed_lookup_does_not_leak_the_staff_roster(self) -> None:
+        result = _execute_hello_tractor_mvp(
+            {"caller_identity": {"role": "champion_agent", "staff_id": "nope", "county": "Kisumu"}},
+            "get_champion_agent_briefing",
+            {},
+        )
+
+        self.assertFalse(result["found"])
+        self.assertNotIn("available_champion_agents", result)
+
+    # --- briefings stay small enough to speak ----------------------------------
+
+    def test_briefing_lists_are_capped_with_a_truthful_total(self) -> None:
+        briefing = _execute_hello_tractor_mvp(
+            ident("Kisumu", "booking_agent", "Akinyi"), "get_booking_agent_briefing", {}
+        )
+
+        self.assertLessEqual(
+            len(briefing["farmer_worklist"]), hello_tractor_mock.MAX_WORKLIST_ROWS
+        )
+        self.assertEqual(briefing["farmer_worklist_total"], briefing["farmer_requests"])
+        self.assertEqual(
+            briefing["farmer_worklist_shown"], len(briefing["farmer_worklist"])
+        )
+        self.assertFalse(briefing["farmer_worklist_truncated"])
+
+    def test_hub_manager_briefing_caps_every_list_it_returns(self) -> None:
+        briefing = _execute_hello_tractor_mvp(
+            ident("Kisumu", "hub_manager", "Achieng"), "get_hub_manager_briefing", {}
+        )
+
+        for key, cap in (
+            ("champion_agents", hello_tractor_mock.MAX_TEAM_ROWS),
+            ("fleet", hello_tractor_mock.MAX_FLEET_ROWS),
+            ("outstanding_issues", hello_tractor_mock.MAX_ISSUE_ROWS),
+        ):
+            with self.subTest(key=key):
+                self.assertLessEqual(len(briefing[key]), cap)
+                self.assertEqual(briefing[f"{key}_shown"], len(briefing[key]))
+                self.assertGreaterEqual(briefing[f"{key}_total"], len(briefing[key]))
+
+
+    def test_a_capped_reply_is_trimmed_to_the_last_whole_sentence(self) -> None:
+        # max_tokens is easy to hit because the prompt requires numbers spelled
+        # as words. Speaking the fragment is worse than stopping a beat early.
+        self.assertEqual(
+            _trim_to_sentence("Ni elfu tatu kwa ekari. Unahitaji lini huduma hi"),
+            "Ni elfu tatu kwa ekari.",
+        )
+
+    def test_trimming_keeps_a_fragment_when_there_is_no_whole_sentence(self) -> None:
+        # Silence would be worse than a clipped phrase.
+        self.assertEqual(_trim_to_sentence("Ni elfu tatu kwa"), "Ni elfu tatu kwa")
+
+    def test_a_capped_stream_reports_truncation_to_the_caller(self) -> None:
+        def chunk(text, finish_reason=None):
+            return SimpleNamespace(
+                choices=[
+                    SimpleNamespace(
+                        delta=SimpleNamespace(content=text, tool_calls=None),
+                        finish_reason=finish_reason,
+                    )
+                ]
+            )
+
+        client = SimpleNamespace(
+            chat=SimpleNamespace(
+                completions=SimpleNamespace(
+                    create=lambda **kwargs: iter(
+                        [chunk("Ni elfu tatu. "), chunk("Unahitaji", "length")]
+                    )
+                )
+            )
+        )
+        state = {}
+        deltas = list(
+            _stream_completion_with_tools(client, {"system_prompt": "x"}, [], state)
+        )
+
+        self.assertTrue(state["truncated"])
+        self.assertEqual("".join(deltas), "Ni elfu tatu. Unahitaji")
 
     def test_turn_carries_a_date_anchor_for_relative_dates(self) -> None:
         # Callers say "Friday"; tools require YYYY-MM-DD and reject past dates.

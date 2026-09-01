@@ -80,9 +80,12 @@ what a partner will notice first:
   **Champion Agent**.
 - **Champion Agents** support their Booking Agents and report hub-wide issues
   to their **Hub Manager**, who oversees the whole hub.
-- A spoken job title is not identity verification. Live farmer, team, and hub
-  records require authenticated Hello Tractor access and role-appropriate
-  authorization.
+- A spoken job title is not identity verification, and this is enforced in the
+  tools rather than the prompt. The staff tools take their role, county, and
+  staff member from the session's resolved `caller_identity` and accept none of
+  them as arguments, so a caller cannot widen their own scope by claiming a
+  name or a role. A session with no resolved identity gets no staff records at
+  all. See `PILOT_ARCHITECTURE.md` section 1 for how identity is resolved.
 - Farmers pay **on completion**, to the operator, through their booking agent,
   or by mobile money. The agent never takes payment.
 - Prices are **indicative ranges** confirmed by the operator on site, anchored
@@ -192,10 +195,11 @@ Every record remains fabricated and every person carries a `(demo)` suffix. This
 is a fallback so the pilot is not blocked on Hello Tractor's data-sharing
 review; it is not a substitute for the real operational data.
 
-At pilot scale a Hub Manager's dispatch schedule covers several hundred jobs, so
-`get_dispatch_schedule` returns the nearest fifteen with a truthful
-`dispatch_count` and a `truncated` flag. The agent reports the total and reads
-the nearest few rather than reciting all of them.
+At pilot scale a Hub Manager's dispatch schedule covers several hundred jobs and
+a busy Booking Agent's worklist runs past thirty. Every list a briefing returns
+is capped, worst-first, alongside a truthful `<key>_total` and `<key>_truncated`
+flag. The agent reports the total and reads the nearest few rather than reciting
+all of them. See `SYNTHETIC_PILOT_DATA.md` section 6 for the per-list caps.
 
 ## Code-switching
 

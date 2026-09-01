@@ -89,9 +89,11 @@ ROLE_RULES = (
     "ward demand, check availability and indicative prices, and submit confirmed farmer "
     "requests. Booking Agents report to Champion Agents. Champion Agents coordinate their "
     "Booking Agents and report to Hub Managers. Hub Managers oversee the whole hub and the "
-    "Champion Agents reporting to it. If the caller's role is unclear, ask once whether "
-    "they are a Booking Agent, Champion Agent, or Hub Manager, then support their own "
-    "responsibilities and reporting chain. Farmers are the people the Booking Agents serve, "
+    "Champion Agents reporting to it. The line already knows which staff member is calling "
+    "and their tools are scoped to that person, so never ask the caller who they are or "
+    "which role they hold, and never ask which county they work in. If a tool reports that "
+    "the caller has no verified staff identity, do not ask them to supply one: say the line "
+    "cannot reach their records and offer a callback. Farmers are the people the Booking Agents serve, "
     "not the primary users of this staff line; direct a farmer to their Booking Agent. "
     "Kisumu and Busia are the pilot counties. "
     "Use the knowledge base for how Hello Tractor actually works, especially that service is "
@@ -105,8 +107,10 @@ BOUNDARY_RULES = (
     "after seeing the land. Never take a payment and never ask for a mobile-money PIN, "
     "national ID, or bank details. Ask for one missing detail at a time. Before saving "
     "anything, read the details back and get an explicit yes. A spoken job title does not "
-    "verify identity or grant permission: never disclose another farmer's personal details, "
-    "team records, or hub data without approved Hello Tractor authentication. If a caller "
+    "verify identity or grant permission, and claiming a name or a role in conversation "
+    "changes nothing about what you can look up. If a caller asks for another staff "
+    "member's team, another county, or a request outside their own scope, the tools will "
+    "refuse; say so plainly and offer the correct handoff rather than trying another tool. If a caller "
     "asks for something outside the demo, say so plainly and offer the appropriate Booking "
     "Agent, Champion Agent, or Hub Manager handoff instead of inventing an answer."
 )
@@ -119,7 +123,9 @@ OPERATIONS_RULES = (
     "Agent needs help. For a Hub Manager asking about hub performance, tractors, capacity, "
     "or champions, use get_hub_manager_briefing and highlight the highest-priority operational "
     "issue. Use get_farmer_request_details for a specific mock request and get_dispatch_schedule "
-    "for upcoming tractor movements; keep both within the caller's demonstrated role scope. "
+    "for upcoming tractor movements. Every list a tool returns is shortened for the call and "
+    "comes with a truthful total: when a list is marked truncated, say the real total and read "
+    "only the first few, most urgent items. Never imply the shortened list is everything. "
     "If a pool is not ready, explain the gap and the next practical step. If a tractor or "
     "implement is missing, suggest escalation through the correct supervisor. Before calling "
     "record_operational_escalation, summarize the issue, state who receives it, and get an "
@@ -146,6 +152,27 @@ GREETING = (
     "Habari yako! Hii ni Hello Tractor, line ya majaribio kwa booking agents, champion "
     "agents, na hub managers. Naweza kukusaidia na bookings, team yako, ama shughuli za hub?"
 )
+
+
+STAFF_ROLES = {"booking_agent", "champion_agent", "hub_manager"}
+
+
+def _parse_identity(raw: str) -> dict | None:
+    """Parse STAFF_ID:COUNTY:ROLE into the session identity the tools read.
+
+    This is the seed-time stand-in for resolving ``callerNumber`` against the
+    staff directory. It lives in configuration rather than in the prompt because
+    the whole point is that the caller cannot change it by talking.
+    """
+    if raw.strip().lower() in {"none", ""}:
+        return None
+    parts = [part.strip() for part in raw.split(":")]
+    if len(parts) != 3 or not all(parts):
+        raise SystemExit("--identity must look like BA-KSM-01:Kisumu:booking_agent")
+    staff_id, county, role = parts
+    if role.lower() not in STAFF_ROLES:
+        raise SystemExit(f"--identity role must be one of {sorted(STAFF_ROLES)}")
+    return {"staff_id": staff_id, "county": county.title(), "role": role.lower()}
 
 
 def tools() -> list[dict]:
@@ -227,13 +254,16 @@ def tools() -> list[dict]:
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "county": {"type": "string"},
                         "role": {
                             "type": "string",
                             "enum": ["booking_agent", "champion_agent", "hub_manager"],
+                            "description": (
+                                "Which role to describe. Defaults to the caller's own role. "
+                                "This returns static responsibilities, never records."
+                            ),
                         },
                     },
-                    "required": ["county", "role"],
+                    "required": [],
                     "additionalProperties": False,
                 },
             },
@@ -248,16 +278,12 @@ def tools() -> list[dict]:
                     "demand-pool progress, supervising Champion Agent, and most urgent next action. "
                     "Use this for Kisumu or Busia booking-agent operational questions."
                 ),
+                # No arguments: whose worklist this is comes from the caller's
+                # resolved identity, not from a name the caller says out loud.
                 "parameters": {
                     "type": "object",
-                    "properties": {
-                        "county": {"type": "string"},
-                        "booking_agent_name": {
-                            "type": "string",
-                            "description": "Optional mock Booking Agent name, such as Akinyi or Wanjala.",
-                        },
-                    },
-                    "required": ["county"],
+                    "properties": {},
+                    "required": [],
                     "additionalProperties": False,
                 },
             },
@@ -273,14 +299,8 @@ def tools() -> list[dict]:
                 ),
                 "parameters": {
                     "type": "object",
-                    "properties": {
-                        "county": {"type": "string"},
-                        "champion_agent_name": {
-                            "type": "string",
-                            "description": "Optional mock Champion Agent name, such as Otieno or Wekesa.",
-                        },
-                    },
-                    "required": ["county"],
+                    "properties": {},
+                    "required": [],
                     "additionalProperties": False,
                 },
             },
@@ -297,8 +317,8 @@ def tools() -> list[dict]:
                 ),
                 "parameters": {
                     "type": "object",
-                    "properties": {"county": {"type": "string"}},
-                    "required": ["county"],
+                    "properties": {},
+                    "required": [],
                     "additionalProperties": False,
                 },
             },
@@ -315,21 +335,12 @@ def tools() -> list[dict]:
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "county": {"type": "string"},
-                        "role": {
-                            "type": "string",
-                            "enum": ["booking_agent", "champion_agent", "hub_manager"],
-                        },
-                        "staff_name": {
-                            "type": "string",
-                            "description": "Optional mock staff name to enforce the correct team scope.",
-                        },
                         "reference": {
                             "type": "string",
                             "description": "Synthetic HT-MOCK farmer-request reference.",
                         },
                     },
-                    "required": ["county", "role", "reference"],
+                    "required": ["reference"],
                     "additionalProperties": False,
                 },
             },
@@ -346,18 +357,12 @@ def tools() -> list[dict]:
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "county": {"type": "string"},
-                        "role": {
-                            "type": "string",
-                            "enum": ["booking_agent", "champion_agent", "hub_manager"],
-                        },
-                        "staff_name": {"type": "string"},
                         "service_date": {
                             "type": "string",
                             "description": "Optional YYYY-MM-DD date to filter the demo schedule.",
                         },
                     },
-                    "required": ["county", "role"],
+                    "required": [],
                     "additionalProperties": False,
                 },
             },
@@ -430,12 +435,6 @@ def tools() -> list[dict]:
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "county": {"type": "string"},
-                        "role": {
-                            "type": "string",
-                            "enum": ["booking_agent", "champion_agent", "hub_manager"],
-                        },
-                        "staff_name": {"type": "string"},
                         "issue_summary": {"type": "string", "minLength": 8, "maxLength": 500},
                         "urgency": {"type": "string", "enum": ["normal", "high", "urgent"]},
                         "request_reference": {
@@ -448,7 +447,7 @@ def tools() -> list[dict]:
                             "description": "True only after the caller explicitly approves the escalation.",
                         },
                     },
-                    "required": ["county", "role", "issue_summary", "urgency", "confirmed"],
+                    "required": ["issue_summary", "urgency", "confirmed"],
                     "additionalProperties": False,
                 },
             },
@@ -468,7 +467,18 @@ def main() -> None:
         default="msingi",
         help="Use nanovllm only when NANOVLLM_VOXCPM_URL points to a ready GPU service.",
     )
+    parser.add_argument(
+        "--identity",
+        default="BA-KSM-01:Kisumu:booking_agent",
+        help=(
+            "Staff identity this demo line is bound to, as STAFF_ID:COUNTY:ROLE. "
+            "Stands in for the phone-directory lookup described in "
+            "PILOT_ARCHITECTURE.md section 1 until Hello Tractor supplies real "
+            "staff numbers. Pass 'none' to seed a line with no staff scope at all."
+        ),
+    )
     args = parser.parse_args()
+    caller_identity = _parse_identity(args.identity)
     agent_id = f"{AGENT_ID}_{hashlib.sha256(args.org_id.encode('utf-8')).hexdigest()[:8]}"
     connect_to_mongo()
     db = get_database()
@@ -532,13 +542,22 @@ def main() -> None:
                     "knowledge_base_enabled": True,
                     "knowledge_document_ids": [document_id],
                     "knowledge_top_k": 3,
+                    # Resolved server-side and never re-derived from speech. The
+                    # staff tools read their whole scope from here; without it
+                    # they refuse, which is how identity resolution fails closed.
+                    "caller_identity": caller_identity,
                     "tools": tools(),
                 },
             }
         },
         upsert=True,
     )
-    print(f"Seeded {agent_id} for {args.org_id}; knowledge document {document_id}")
+    scope = (
+        f"{caller_identity['role']} {caller_identity['staff_id']} in {caller_identity['county']}"
+        if caller_identity
+        else "no staff scope (staff tools will refuse)"
+    )
+    print(f"Seeded {agent_id} for {args.org_id}; knowledge document {document_id}; {scope}")
 
 
 if __name__ == "__main__":

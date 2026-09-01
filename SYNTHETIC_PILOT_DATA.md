@@ -198,15 +198,30 @@ Scale changes what a tool should return. A Hub Manager's dispatch schedule is
 542 rows in Kisumu; recited into a phone call it is useless, and shipped into
 the model's context it is wasteful.
 
-`dispatch_schedule()` returns the nearest `MAX_DISPATCH_ROWS` (15) with a
-truthful `dispatch_count` and a `truncated` flag, so the agent says "you have
-542 this week, the nearest are…" rather than reading all of them.
+Every list a briefing returns is capped the same way, through one `_capped()`
+helper: the rows themselves plus `<key>_total`, `<key>_shown`, and
+`<key>_truncated`. The agent says "you have 542 this week, the nearest are…"
+rather than reading all of them.
 
-**Watch this as you scale.** `booking_agent_briefing()` returns a full worklist
-and `champion_agent_briefing()` returns a summary per booking agent. Both are
-fine at current sizes. If you push a champion past roughly 25 booking agents, or
-a booking agent past roughly 30 requests, apply the same treatment: cap the
-list, keep the count honest, flag the truncation.
+| List | Cap |
+| --- | --- |
+| `dispatch_schedule().dispatches` | `MAX_DISPATCH_ROWS` (15) |
+| `booking_agent_briefing().farmer_worklist` | `MAX_WORKLIST_ROWS` (10) |
+| `champion_agent_briefing().booking_agents` | `MAX_TEAM_ROWS` (10) |
+| `hub_manager_briefing().champion_agents` | `MAX_TEAM_ROWS` (10) |
+| `hub_manager_briefing().fleet` | `MAX_FLEET_ROWS` (10) |
+| `outstanding_issues` (both briefings) | `MAX_ISSUE_ROWS` (5) |
+
+Capped lists are sorted worst-first, so the ten a champion sees are the ten
+whose pools are furthest from dispatch rather than the first ten in the hub.
+
+At pilot scale this takes the busiest booking agent's briefing from 12,490
+characters to 4,636, and the busiest champion's from 7,652 to 4,139.
+
+**Watch this as you scale.** The caps are row counts, not byte budgets. If a
+single row grows - more fields per farmer request, longer status text - the
+totals stay honest but the payload creeps back up. Re-measure rather than
+assuming the cap still holds the size down.
 
 ---
 

@@ -9,13 +9,19 @@ on, and this document is about what replaces them.
 
 ## The two assumptions that break
 
-**Identity is self-declared.** `role` and `staff_name` are LLM-supplied tool
-arguments (`app/services/agent_tools.py`, `_required_staff_role`). The model
-decides its own data scope from what the caller says out loud. Among staff that
-is a demo shortcut with a note in the docs. On a line farmers can also dial, it
-is a scope escalation: *"I'm Achieng, hub manager in Kisumu"* returns a hub
-briefing to whoever says it. At `HELLO_TRACTOR_DATA_SCALE=pilot` that briefing
-covers 156 booking agents and 1,734 farmer requests.
+**Identity is self-declared.** ~~`role` and `staff_name` are LLM-supplied tool
+arguments.~~ **Done.** The model used to decide its own data scope from what the
+caller said out loud, so *"I'm Achieng, hub manager in Kisumu"* returned a hub
+briefing to whoever said it - covering 156 booking agents and 1,734 farmer
+requests at `HELLO_TRACTOR_DATA_SCALE=pilot`. Worse, an empty name matched the
+*first* booking agent in the hub, so a caller who claimed nothing at all still
+got a real worklist with farmer names and phone numbers.
+
+The staff tools now take role, county, and staff member from
+`config["caller_identity"]` and accept none of them as arguments. A session
+without a resolved identity gets no staff records - identity resolution fails
+closed. What remains of this section is the ingress half: resolving that
+identity from `callerNumber` instead of from seed configuration.
 
 **One number is one agent is one prompt is all twelve tools.** The Africa's
 Talking callback binds `agent_id` as a URL query parameter
@@ -109,16 +115,19 @@ The seven staff tools are not in the farmer's tool list at all, so there is
 nothing for a farmer-side jailbreak to aim at. Refusal is not carrying the
 security here; absence is.
 
-**The single change that matters most:** remove `role` and `staff_name` from
-every tool's JSON schema in `scripts/seed_hello_tractor_mvp.py`, and inject them
-into `execute_tool` from the resolved session instead. The tool bodies in
-`hello_tractor_mock.py` already scope correctly — `_staff_scope` does the right
-thing — they are simply being handed their scope by the model. Moving the same
-two values from the model's output to the session's context is a small diff and
-it is the difference between a prompt rule and a property of the system.
+**The single change that matters most — done.** `role` and `staff_name` are gone
+from every staff tool's JSON schema, and `_staff_identity(config)` reads them
+from the session instead. `_staff_scope` in `hello_tractor_mock.py` already did
+the right thing; it was simply being handed its scope by the model.
 
-`HELLO_TRACTOR_MVP.md` already promises that a spoken job title is not identity
-verification. This is what makes that true rather than aspirational.
+Two supporting changes came with it. `_matches_staff` now matches a staff_id or
+a full name exactly, where it used to accept any substring and treat an empty
+string as "match anybody". And a missed lookup no longer returns the roster of
+other staff in the county, which existed to help the model retry with a
+different name — something it can no longer usefully do.
+
+Still open here: the seeded `caller_identity` binds one demo line to one staff
+member. Section 1's `callerNumber` lookup is what makes it per-caller.
 
 Implement personas as an overlay on the fetched agent config rather than as a
 second `agent_id`. Hello Tractor publishes one number; a farmer who dials the

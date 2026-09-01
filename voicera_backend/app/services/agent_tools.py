@@ -14,7 +14,7 @@ import os
 import re
 import string
 from datetime import date
-from typing import Any, Dict, List
+from typing import Any, Dict, List, NamedTuple
 from urllib.parse import quote, urlparse
 
 import requests
@@ -415,7 +415,7 @@ def _find_booking_agent(arguments: Dict[str, Any]) -> Dict[str, Any]:
             "covered_counties": sorted(DEMO_COUNTIES),
             "message": DEMO_DISCLAIMER,
         }
-    pilot_agent = hello_tractor_mock.booking_agent_briefing(county)
+    pilot_agent = hello_tractor_mock.county_booking_agent(county)
     if pilot_agent.get("found"):
         agent_name = pilot_agent["booking_agent"]
         champion_agent = pilot_agent["champion_agent"]
@@ -444,9 +444,14 @@ def _find_booking_agent(arguments: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def _get_staff_workflow(arguments: Dict[str, Any]) -> Dict[str, Any]:
-    county = _required_county(arguments)
-    role_key = str(arguments.get("role") or "").strip().lower()
+def _get_staff_workflow(config: Dict[str, Any], arguments: Dict[str, Any]) -> Dict[str, Any]:
+    identity = _staff_identity(config)
+    county = identity.county
+    # `role` stays an argument here: this tool returns the static description of
+    # a role in the hierarchy, so a Booking Agent legitimately asks what their
+    # Champion Agent is responsible for. It carries no records, so it grants no
+    # scope, and it defaults to the caller's own role.
+    role_key = str(arguments.get("role") or identity.role).strip().lower()
     role = DEMO_STAFF_ROLES.get(role_key)
     if role is None:
         raise AgentToolError("role must be booking_agent, champion_agent, or hub_manager")
@@ -479,11 +484,37 @@ def _get_staff_workflow(arguments: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def _required_staff_role(arguments: Dict[str, Any]) -> str:
-    role = str(arguments.get("role") or "").strip().lower()
-    if role not in DEMO_STAFF_ROLES:
-        raise AgentToolError("role must be booking_agent, champion_agent, or hub_manager")
-    return role
+class CallerIdentity(NamedTuple):
+    """Who the caller is, resolved server-side before the model ever runs."""
+
+    role: str
+    staff_ref: str
+    county: str
+
+
+def _staff_identity(config: Dict[str, Any]) -> CallerIdentity:
+    """Return the session's resolved staff identity, or refuse.
+
+    Scope is a property of the session, not of what the caller said out loud.
+    The model cannot widen it by claiming a role or a name, because none of the
+    staff tools accept those as arguments any more. A session with no resolved
+    staff identity gets no staff data at all: identity resolution fails closed,
+    so a directory outage degrades the line rather than widening access.
+    """
+    identity = config.get("caller_identity")
+    if not isinstance(identity, dict):
+        raise AgentToolError(
+            "This session has no verified staff identity, so staff records are unavailable. "
+            "Offer the caller a callback from their Booking Agent instead."
+        )
+    role = str(identity.get("role") or "").strip().lower()
+    staff_ref = str(identity.get("staff_id") or identity.get("staff_name") or "").strip()
+    county = str(identity.get("county") or "").strip().title()
+    if role not in DEMO_STAFF_ROLES or not staff_ref or not county:
+        raise AgentToolError(
+            "This session's staff identity is incomplete, so staff records are unavailable."
+        )
+    return CallerIdentity(role=role, staff_ref=staff_ref, county=county)
 
 
 def _mock_operational_result(county: str, result: Dict[str, Any]) -> Dict[str, Any]:
@@ -496,51 +527,66 @@ def _mock_operational_result(county: str, result: Dict[str, Any]) -> Dict[str, A
     }
 
 
-def _get_booking_agent_briefing(arguments: Dict[str, Any]) -> Dict[str, Any]:
-    county = _required_county(arguments)
-    booking_agent_name = str(arguments.get("booking_agent_name") or "").strip()
+def _require_role(identity: CallerIdentity, *allowed: str) -> None:
+    """Refuse a briefing belonging to a role the caller does not hold."""
+    if identity.role not in allowed:
+        raise AgentToolError(
+            f"A {DEMO_STAFF_ROLES[identity.role]['role']} cannot open this briefing. "
+            "Offer the matching handoff instead."
+        )
+
+
+def _get_booking_agent_briefing(config: Dict[str, Any]) -> Dict[str, Any]:
+    identity = _staff_identity(config)
+    _require_role(identity, "booking_agent")
     return _mock_operational_result(
-        county,
-        hello_tractor_mock.booking_agent_briefing(county, booking_agent_name),
+        identity.county,
+        hello_tractor_mock.booking_agent_briefing(identity.county, identity.staff_ref),
     )
 
 
-def _get_champion_agent_briefing(arguments: Dict[str, Any]) -> Dict[str, Any]:
-    county = _required_county(arguments)
-    champion_agent_name = str(arguments.get("champion_agent_name") or "").strip()
+def _get_champion_agent_briefing(config: Dict[str, Any]) -> Dict[str, Any]:
+    identity = _staff_identity(config)
+    _require_role(identity, "champion_agent")
     return _mock_operational_result(
-        county,
-        hello_tractor_mock.champion_agent_briefing(county, champion_agent_name),
+        identity.county,
+        hello_tractor_mock.champion_agent_briefing(identity.county, identity.staff_ref),
     )
 
 
-def _get_hub_manager_briefing(arguments: Dict[str, Any]) -> Dict[str, Any]:
-    county = _required_county(arguments)
-    return _mock_operational_result(county, hello_tractor_mock.hub_manager_briefing(county))
+def _get_hub_manager_briefing(config: Dict[str, Any]) -> Dict[str, Any]:
+    identity = _staff_identity(config)
+    _require_role(identity, "hub_manager")
+    return _mock_operational_result(
+        identity.county,
+        hello_tractor_mock.hub_manager_briefing(identity.county, identity.staff_ref),
+    )
 
 
-def _get_farmer_request_details(arguments: Dict[str, Any]) -> Dict[str, Any]:
-    county = _required_county(arguments)
-    role = _required_staff_role(arguments)
+def _get_farmer_request_details(
+    config: Dict[str, Any], arguments: Dict[str, Any]
+) -> Dict[str, Any]:
+    identity = _staff_identity(config)
     reference = str(arguments.get("reference") or "").strip()
-    staff_name = str(arguments.get("staff_name") or "").strip()
     try:
-        result = hello_tractor_mock.farmer_request_details(county, role, reference, staff_name)
+        result = hello_tractor_mock.farmer_request_details(
+            identity.county, identity.role, reference, identity.staff_ref
+        )
     except hello_tractor_mock.MockOperationError as exc:
         raise AgentToolError(str(exc)) from exc
-    return _mock_operational_result(county, result)
+    return _mock_operational_result(identity.county, result)
 
 
-def _get_dispatch_schedule(arguments: Dict[str, Any]) -> Dict[str, Any]:
-    county = _required_county(arguments)
-    role = _required_staff_role(arguments)
-    staff_name = str(arguments.get("staff_name") or "").strip()
+def _get_dispatch_schedule(config: Dict[str, Any], arguments: Dict[str, Any]) -> Dict[str, Any]:
+    identity = _staff_identity(config)
     service_date = str(arguments.get("service_date") or "").strip()
     try:
-        result = hello_tractor_mock.dispatch_schedule(county, role, staff_name, service_date)
+        result = hello_tractor_mock.dispatch_schedule(
+            identity.county, identity.role, identity.staff_ref, service_date
+        )
     except hello_tractor_mock.MockOperationError as exc:
         raise AgentToolError(str(exc)) from exc
-    return _mock_operational_result(county, result)
+    return _mock_operational_result(identity.county, result)
 
 
 def _record_operational_escalation(
@@ -553,9 +599,8 @@ def _record_operational_escalation(
 
     if arguments.get("confirmed") is not True:
         raise AgentToolError("The caller must confirm the issue before recording an escalation")
-    county = _required_county(arguments)
-    role = _required_staff_role(arguments)
-    staff_name = str(arguments.get("staff_name") or "").strip()
+    identity = _staff_identity(config)
+    county, role = identity.county, identity.role
     issue_summary = str(arguments.get("issue_summary") or "").strip()
     if len(issue_summary) < 8 or len(issue_summary) > 500:
         raise AgentToolError("issue_summary must contain between 8 and 500 characters")
@@ -563,7 +608,7 @@ def _record_operational_escalation(
     if urgency not in {"normal", "high", "urgent"}:
         raise AgentToolError("urgency must be normal, high, or urgent")
     try:
-        recipient = hello_tractor_mock.escalation_recipient(county, role, staff_name)
+        recipient = hello_tractor_mock.escalation_recipient(county, role, identity.staff_ref)
     except hello_tractor_mock.MockOperationError as exc:
         raise AgentToolError(str(exc)) from exc
     if not recipient.get("found"):
@@ -572,7 +617,7 @@ def _record_operational_escalation(
     request_reference = str(arguments.get("request_reference") or "").strip().upper()
     if request_reference:
         related_request = hello_tractor_mock.farmer_request_details(
-            county, role, request_reference, staff_name
+            county, role, request_reference, identity.staff_ref
         )
         if not related_request.get("found"):
             raise AgentToolError("request_reference is outside the caller's demo operational scope")
@@ -698,17 +743,17 @@ def _execute_hello_tractor_mvp(
     if tool_name == "find_booking_agent":
         return _find_booking_agent(arguments)
     if tool_name == "get_staff_workflow":
-        return _get_staff_workflow(arguments)
+        return _get_staff_workflow(config, arguments)
     if tool_name == "get_booking_agent_briefing":
-        return _get_booking_agent_briefing(arguments)
+        return _get_booking_agent_briefing(config)
     if tool_name == "get_champion_agent_briefing":
-        return _get_champion_agent_briefing(arguments)
+        return _get_champion_agent_briefing(config)
     if tool_name == "get_hub_manager_briefing":
-        return _get_hub_manager_briefing(arguments)
+        return _get_hub_manager_briefing(config)
     if tool_name == "get_farmer_request_details":
-        return _get_farmer_request_details(arguments)
+        return _get_farmer_request_details(config, arguments)
     if tool_name == "get_dispatch_schedule":
-        return _get_dispatch_schedule(arguments)
+        return _get_dispatch_schedule(config, arguments)
     if tool_name == "check_request_status":
         return _check_request_status(arguments)
     if tool_name == "create_tractor_service_request":

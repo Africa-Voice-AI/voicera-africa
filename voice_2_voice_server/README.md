@@ -1,6 +1,7 @@
 # Voice 2 Voice Server
 
-A FastAPI-based telephony server for voice-to-voice interactions using Vobiz telephony platform.
+A FastAPI telephony server for full-duplex voice agents over Sautikit, Vobiz,
+Ubona, and a turn-based Africa's Talking integration.
 
 ## Project Structure
 
@@ -8,7 +9,8 @@ A FastAPI-based telephony server for voice-to-voice interactions using Vobiz tel
 voice_2_voice_server/
 ├── api/                       # API layer
 │   ├── __init__.py            # Module exports
-│   ├── server.py              # FastAPI endpoints & webhooks
+│   ├── server.py              # FastAPI application and shared routes
+│   ├── sautikit.py            # Sautikit callbacks, PCM stream, and call API
 │   ├── bot.py                 # Voice bot pipeline
 │   └── services.py            # Service factories (LLM, STT, TTS)
 ├── config/                    # Configuration & language mappings
@@ -25,7 +27,8 @@ voice_2_voice_server/
 │   └── kenpath_llm/           # Kenpath LLM service
 │       └── llm.py
 ├── serializer/                # Audio frame serializers
-│   └── vobiz_serializer.py    # Vobiz protocol serializer
+│   ├── vobiz_serializer.py    # Vobiz protocol serializer
+│   └── sautikit_serializer.py # Sautikit raw-PCM serializer
 ├── agent_configs/             # Agent configuration files
 │   ├── default_agent.json
 │   ├── sales_agent.json
@@ -50,6 +53,13 @@ voice_2_voice_server/
    export VOBIZ_AUTH_ID="your_auth_id"
    export VOBIZ_AUTH_TOKEN="your_auth_token"
    export VOBIZ_CALLER_ID="your_caller_id"
+
+   # Sautikit credentials and routing
+   export SAUTIKIT_API_KEY="your_least_privilege_key"
+   export SAUTIKIT_FROM_NUMBER="+254XXXXXXXXX"
+   export SAUTIKIT_DEFAULT_AGENT_ID="your_agent_id"
+   export SAUTIKIT_CALLBACK_TOKEN="your_random_callback_token"
+   export SAUTIKIT_STREAM_SECRET="your_random_stream_secret"
    
    # Server URLs
    export JOHNAIC_SERVER_URL="https://your-server.com"
@@ -95,6 +105,11 @@ voice_2_voice_server/
 | `/outbound/call/` | POST | Initiate outbound call |
 | `/answer` | GET/POST | Vobiz answer webhook |
 | `/agent/{agent_type}` | WebSocket | Audio streaming endpoint |
+| `/sautikit/voice` | GET/POST | Sautikit callback returning a live PCM Stream |
+| `/sautikit/stream/{agent_id}` | WebSocket | Sautikit bidirectional raw-PCM bridge |
+| `/sautikit/events` | POST | Sautikit call and Stream events |
+| `/sautikit/call` | POST | Protected outbound Sautikit call creation |
+| `/sautikit/calls/{call_id}` | GET | Protected Sautikit call status lookup |
 
 ### Outbound Call
 
@@ -202,6 +217,11 @@ Agent configs are JSON files in `agent_configs/`. Example:
 | `VOBIZ_AUTH_ID` | Yes | - | Vobiz account auth ID |
 | `VOBIZ_AUTH_TOKEN` | Yes | - | Vobiz account auth token |
 | `VOBIZ_CALLER_ID` | No | - | Default caller ID for outbound calls |
+| `SAUTIKIT_API_KEY` | For Sautikit | - | Server-side Sautikit bearer key |
+| `SAUTIKIT_FROM_NUMBER` | For outbound Sautikit | - | Default Sautikit caller ID |
+| `SAUTIKIT_DEFAULT_AGENT_ID` | No | - | Agent used when a callback does not specify one |
+| `SAUTIKIT_CALLBACK_TOKEN` | For Sautikit | - | Shared secret protecting public callback URLs |
+| `SAUTIKIT_STREAM_SECRET` | No | callback token | HMAC secret for short-lived WebSocket URLs |
 | `JOHNAIC_SERVER_URL` | Yes | - | Public server URL for webhooks |
 | `JOHNAIC_WEBSOCKET_URL` | Yes | - | Public WebSocket URL |
 | `SAMPLE_RATE` | No | 8000 | Audio sample rate in Hz |

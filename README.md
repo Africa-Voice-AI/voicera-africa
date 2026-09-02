@@ -22,7 +22,8 @@ dashboard.
 - ⚡ **Streaming pipeline** like modern voice modes: ASR → LLM token deltas →
   per-sentence TTS, pipelined so the agent starts speaking while it is still
   thinking. See [WEB_AGENT_API.md](WEB_AGENT_API.md).
-- 📞 **Africa's Talking telephony** — Record/Play conversation loop for real
+- 📞 **Kenyan telephony** — Sautikit full-duplex raw-PCM streaming plus an
+  Africa's Talking Record/Play conversation loop for real
   Kenyan/Tanzanian/Ugandan numbers (`voice_2_voice_server/api/africastalking.py`),
   alongside the original Vobiz streaming pipeline and a Jambonz bridge.
 - ☁️ **One-click cloud deploy**: [render.yaml](render.yaml) blueprint
@@ -39,6 +40,7 @@ dashboard.
 | [render.yaml](render.yaml) | Render blueprint + the env vars each service needs (comments inside) |
 | [TEAM_ACCESS.md](TEAM_ACCESS.md) | Giving teammates scoped MongoDB Atlas access without exposing provider keys |
 | [VOIP_SETUP.md](VOIP_SETUP.md) | Legacy VoIP/Vobiz setup |
+| [SAUTIKIT_SETUP.md](SAUTIKIT_SETUP.md) | Sautikit number, PCM stream, events, and outbound calls |
 | This file | Local development, Docker services, Makefile |
 
 ## Architecture Overview

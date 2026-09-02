@@ -2,7 +2,7 @@
 #
 # Deploys the three web-tier services. The rest of the architecture lives
 # elsewhere: MongoDB on Atlas, GPU speech models (Sauti ASR/TTS) on Modal,
-# telephony on Africa's Talking.
+# telephony on Sautikit and Africa's Talking.
 #
 # After the first deploy, set these in the Render dashboard:
 #   voicera-backend:      MONGODB_URI  (your Atlas mongodb+srv:// string)
@@ -132,6 +132,17 @@ services:
         sync: false
       - key: AT_CALLER_ID
         sync: false
+      # Sautikit (bidirectional raw-PCM voice streaming)
+      - key: SAUTIKIT_API_KEY
+        sync: false
+      - key: SAUTIKIT_FROM_NUMBER
+        sync: false
+      - key: SAUTIKIT_DEFAULT_AGENT_ID
+        sync: false
+      - key: SAUTIKIT_CALLBACK_TOKEN
+        sync: false
+      - key: SAUTIKIT_STREAM_SECRET
+        generateValue: true
       # Optional fallback LLM key (per-org keys come from Integrations)
       - key: OPENAI_API_KEY
         sync: false

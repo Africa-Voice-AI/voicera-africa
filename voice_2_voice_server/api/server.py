@@ -1,4 +1,4 @@
-"""FastAPI server for Vobiz telephony integration with optimized TCP settings."""
+"""FastAPI server for Voicera telephony integrations."""
 
 import os
 import socket
@@ -171,8 +171,10 @@ app.add_middleware(
 
 # Africa's Talking telephony (turn-based Record/Play loop)
 from .africastalking import router as africastalking_router  # noqa: E402
+from .sautikit import router as sautikit_router  # noqa: E402
 
 app.include_router(africastalking_router)
+app.include_router(sautikit_router)
 
 
 # === Routes ===

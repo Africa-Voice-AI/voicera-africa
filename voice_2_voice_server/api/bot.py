@@ -28,6 +28,7 @@ from pipecat.transports.websocket.fastapi import (
     FastAPIWebsocketTransport,
 )
 from storage.minio_client import MinIOStorage
+from serializer.sautikit_serializer import SautikitFrameSerializer
 from serializer.vobiz_serializer import VobizFrameSerializer
 from serializer.ubona_serializer import UbonaFrameSerializer
 from .services import (
@@ -164,6 +165,7 @@ async def run_bot(
     handle_sigint: bool = False,
     vad_analyzer: Any = None,
     vistaar_session_id: Optional[str] = None,
+    sample_rate_override: Optional[int] = None,
 ) -> None:
     """Run the voice bot pipeline with the given configuration.
     
@@ -175,7 +177,7 @@ async def run_bot(
         handle_sigint: Whether to handle SIGINT for graceful shutdown
     """
     start_time = time.monotonic()
-    sample_rate = _get_sample_rate()
+    sample_rate = sample_rate_override or _get_sample_rate()
     
     logger.debug(f"Agent config: {json.dumps(agent_config, indent=2, default=str)}")
     
@@ -263,10 +265,13 @@ async def run_bot(
             context_aggregator.assistant(),
         ])
         
-        task = PipelineTask(
-            pipeline,
-            params=PipelineParams(allow_interruptions=True),
-        )
+        pipeline_params = {"allow_interruptions": True}
+        if sample_rate_override:
+            pipeline_params.update(
+                audio_in_sample_rate=sample_rate,
+                audio_out_sample_rate=sample_rate,
+            )
+        task = PipelineTask(pipeline, params=PipelineParams(**pipeline_params))
 
         @transport.event_handler("on_client_connected")
         async def on_client_connected(transport, client):
@@ -437,6 +442,116 @@ async def bot(
             agent_config=agent_config,
             storage=storage,
             call_start_time=call_start_time
+        )
+
+
+async def sautikit_bot(
+    websocket_client,
+    call_id: str,
+    agent_type: str,
+    agent_config: dict,
+) -> None:
+    """Run Voicera over Sautikit's bidirectional 16 kHz PCM stream."""
+    sample_rate = 16000
+    session_timeout = agent_config.get("session_timeout_minutes", 10) * 60
+    call_start_time = time.monotonic()
+    storage = MinIOStorage.from_env()
+
+    serializer = SautikitFrameSerializer(
+        params=SautikitFrameSerializer.InputParams(
+            sautikit_sample_rate=sample_rate,
+            sample_rate=sample_rate,
+        )
+    )
+    vad_analyzer = SileroVADAnalyzer(
+        sample_rate=sample_rate,
+        params=VADParams(
+            stop_secs=0.35,
+            min_volume=0.3,
+            confidence=0.4,
+            start_secs=0.1,
+        ),
+    )
+    vad_analyzer._smoothing_factor = 0.1
+
+    transport = FastAPIWebsocketTransport(
+        websocket=websocket_client,
+        params=FastAPIWebsocketParams(
+            audio_in_enabled=True,
+            audio_out_enabled=True,
+            add_wav_header=False,
+            vad_analyzer=vad_analyzer,
+            serializer=serializer,
+            audio_in_passthrough=True,
+            session_timeout=session_timeout,
+            audio_out_10ms_chunks=2,
+        ),
+    )
+    patch_immediate_first_chunk(transport)
+
+    audiobuffer = AudioBufferProcessor()
+    transcript = TranscriptProcessor()
+    call_data = {
+        "audio_chunks": [],
+        "audio_sample_rate": None,
+        "audio_num_channels": None,
+        "transcript_lines": [],
+    }
+
+    @audiobuffer.event_handler("on_audio_data")
+    async def on_audio_data(buffer, audio, frame_sample_rate, num_channels):
+        call_data["audio_chunks"].append(audio)
+        if call_data["audio_sample_rate"] is None:
+            call_data["audio_sample_rate"] = frame_sample_rate
+            call_data["audio_num_channels"] = num_channels
+
+    @transcript.event_handler("on_transcript_update")
+    async def on_transcript_update(processor, frame):
+        for message in frame.messages:
+            timestamp = f"[{message.timestamp}] " if message.timestamp else ""
+            call_data["transcript_lines"].append(
+                f"{timestamp}{message.role}: {message.content}"
+            )
+
+    try:
+        await run_bot(
+            transport,
+            agent_config,
+            audiobuffer,
+            transcript,
+            handle_sigint=False,
+            vad_analyzer=vad_analyzer,
+            vistaar_session_id=call_id,
+            sample_rate_override=sample_rate,
+        )
+    finally:
+        logger.info(f"Saving Sautikit call data for {call_id}...")
+        if call_data["audio_chunks"] and call_data["audio_sample_rate"]:
+            try:
+                await storage.save_recording_from_chunks(
+                    call_id,
+                    call_data["audio_chunks"],
+                    call_data["audio_sample_rate"],
+                    call_data["audio_num_channels"],
+                )
+            except Exception as exc:
+                logger.error(f"Failed to save Sautikit audio: {exc}")
+
+        if call_data["transcript_lines"]:
+            try:
+                await storage.save_transcript_from_lines(
+                    call_id,
+                    call_data["transcript_lines"],
+                )
+            except Exception as exc:
+                logger.error(f"Failed to save Sautikit transcript: {exc}")
+
+        await submit_call_recording(
+            call_sid=call_id,
+            agent_type=agent_type,
+            agent_config=agent_config,
+            storage=storage,
+            call_start_time=call_start_time,
         )
 
 async def ubona_bot(
